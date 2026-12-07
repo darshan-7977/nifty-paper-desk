@@ -1,0 +1,117 @@
+# Changelog
+
+Record every change to this project here. Use **Unreleased** while preparing a change or add a dated entry when it is delivered. Record what changed, why, what files or behavior are affected, what happens to existing data, and which checks actually ran.
+
+## Unreleased
+
+No pending entries.
+
+## 2026-12-07 · GitHub distribution
+
+- Prepared the app and documentation for the shared GitHub repository. Added a placeholder environment example, ignored private credentials and generated session data, and documented installation and updates from another computer.
+- Recorded the requirement to commit and push future changes together with changelog updates. Application runtime and existing local records are unchanged.
+
+
+## 2026-12-06 · Automatic Dhan token updates
+
+### Added
+
+- Added server-side renewal roughly 30 minutes before token expiry and optional PIN/TOTP fresh generation. The existing environment lookup supplies the initial credentials.
+- Added private local persistence, updated REST authentication and feed reconnection on rotation, and a dashboard header showing token state, last update, expiry and next attempt.
+- Added sanitized authentication diagnostics and excluded the cache and local environment files from Git.
+
+### Data and compatibility
+
+- The existing parent environment file and all strategy ledgers retain their contents. Renewal can invalidate the previous token for other clients. A changed seed takes priority after a restart.
+- Default renewal needs an active Dhan Web token. Optional generation requires local Dhan PIN and TOTP setup. A stopped server cannot renew.
+
+### Verification
+
+- Checked scheduling, de-duplicated renewal, expired and rejected tokens, cache recovery, seed changes, and PIN/TOTP generation against simulated Dhan responses. Checked status redaction and the rotation/reconnect path locally. Did not rotate the active account token during verification.
+
+## 2026-12-06 · Intraday Momentum
+
+### Added
+
+- Added a separate Intraday Momentum ledger for direct breakouts and breakout retests of recent session levels or a tight 30-minute range. The setup combines five-minute price action with optional EMA9/20, RSI14 and 15-minute structure confirmations. It uses existing option chain, executable quotes and exact-premium candle inputs, with no new provider endpoint.
+- Added a ₹25,000 starting paper balance, one verified lot, one open position, two daily entries, ₹500 planned trade risk and a ₹1,000 daily loss budget. Added monotonic premium and underlying trailing stops. There is no fixed take-profit for this strategy.
+- Exposed the ledger in the strategy navigation, monitor and Commentary. Trade details show the trigger, momentum confirmations and initial/current stop. Its order files use the intraday-momentum archive folder.
+
+### Data and compatibility
+
+- Existing ledger IDs, file paths, strategy rules and saved values are preserved. The new ledger initializes when absent. Raised the validated option-stream ID limit by one to cover the extra open contract at full portfolio occupancy.
+
+### Verification
+
+- Exercised direct and retest signals, chase and one-lot risk rejection, a simulated fill, tightening stop, trailing exit, and preservation of an existing ledger. Checked syntax, local serving, and the momentum archive path. No live fill was tested.
+
+## 2026-12-04 · Application documentation
+
+### Added
+
+- Added [README.md](README.md), covering setup, workflow, all dashboard views and ledgers, market data and API routes, the source layout including HTML and CSS, persistence, diagnostics, troubleshooting, and development checks.
+- Added [AGENTS.md](AGENTS.md) so future changes update this changelog as part of delivery.
+- Added the retrospective below to capture implemented features predating this file.
+
+### Data and compatibility
+
+- Documentation only. Application code and settings were left unchanged. No migration is required.
+
+### Verification
+
+- Cross-checked feature descriptions and defaults against the installed sources, checked README file links and ledger coverage, and verified the three installed documents.
+
+## Earlier changes · Retrospective
+
+Milestones are listed newest first. They summarize deliveries made before a formal changelog was introduced.
+
+### Capital, diagnostics, and commentary
+
+- Added cash at entry and current and peak cash committed by ledger.
+- Added API, feed, server and UI logging with four levels and local JSON Lines records. Credentials and provider response bodies are excluded.
+- Added Market Commentary with observed structure, candle pressure, sweeps, compression, approximate premium VWAP and prior-range Fibonacci levels. These outputs are informational.
+- Verified capital, commentary fixtures and diagnostics with representative synthetic responses.
+
+### Comparison and historical pivots
+
+- Added date-filtered Failed Breakout and EMA20 V1/V2 comparisons for trade count, brokerage, net P&L and exit reasons.
+- Added S1–S3 and R1–R3 in Market and exact-premium candle timestamps.
+- Reconciled comparison totals and preserved legacy one-unit quantities from the browser journal.
+
+### Interface and test recordings
+
+- Consolidated V1/V2 under toggles, moved details into a dialog, and added copy actions.
+- Removed the estimated-charge input and hid the column unless historical rows have a nonzero value.
+- Added hourly spot and option tick JSON Lines and per-trade JSON archives. The browser syncs earlier trades and updates the same file at exit.
+- Verified archive partitioning, update and deduplication, journal compatibility and the new view controls.
+
+### V2 and API usage
+
+- Added separate Failed Breakout V2 and EMA20 V2 ledgers with completed-bar checks, duplicate and cooldown controls, concurrent positions, daily limits, and cost-aware plans.
+- Added cached historical levels and local endpoint, rate, throttle and WebSocket usage visibility.
+- Verified simultaneous simulated V2 entries, the position selector and close path, saved levels and usage counters.
+
+### OI Seller Wall Break
+
+- Added OI zones, PCR context, higher-delta contract selection, a ₹1,00,000 paper balance, and 30/55-point NIFTY stop/target with projected premium thresholds.
+- Verified support-break detection, shortlist selection, paper fills and exits without replacing the previous ledgers.
+
+### Historical data and baseline strategies
+
+- Removed the five-minute position exit and added exact-option history, prior-session and opening-range context, strike ranking and premium-level plans.
+- Added independent Failed Breakout, Breakout Retest, Opening Range and 5-minute EMA20 ledgers, with ₹20 brokerage on each side.
+- Verified live historical and chain responses and used synthetic data to exercise all four order paths.
+
+### Initial Paper Desk and one-lot fills
+
+- Created the local read-only Dhan dashboard and paper desk with live spot, options depth, Greeks and a browser journal.
+- Added verified exchange lots and richer trade details, preserving original quantities on older one-unit rows.
+- Verified live Dhan packets and lot lookup, and checked simulated entry and exit behavior.
+
+## Future entry template
+
+- **Changed:** What changed, why, and which views, files or settings it affects.
+- **Data and compatibility:** Defaults, migration, or effect on old records.
+- **Verification:** Checks actually run and what remains unverified.
+
+
