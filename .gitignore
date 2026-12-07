@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.dhan-token.json
+.dhan-token.json.tmp
+ticks/
+orders/
+logs/
+node_modules/
