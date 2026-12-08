@@ -8,3 +8,5 @@
 
 
 - Commit and push each completed change with its changelog entry to the user-owned repository `https://github.com/darshan-7977/nifty-paper-desk.git`. Verify the remote branch. Keep `.env`, token caches, and generated session records local.
+
+- For rule changes, introduce a new replay revision or named version and preserve earlier runnable versions if they remain offered. Keep saved backtest revision labels stable; never relabel new rules as an old version.

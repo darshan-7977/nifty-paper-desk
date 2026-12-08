@@ -1,10 +1,13 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NIFTY Paper Desk</title><link rel="stylesheet" href="style.css"><script src="strategies/shared.js" defer></script><script src="strategies/failed-breakout.js" defer></script><script src="strategies/breakout-retest.js" defer></script><script src="strategies/opening-range.js" defer></script><script src="strategies/ema20.js" defer></script><script src="strategies/oi-seller.js" defer></script><script src="strategies/v2-shared.js" defer></script><script src="strategies/failed-breakout-v2.js" defer></script><script src="strategies/ema20-v2.js" defer></script><script src="strategies/momentum.js" defer></script><script src="market-notes.js" defer></script><script src="lib/dates.js" defer></script><script src="app.js" defer></script><script src="features/replay.js" defer></script><script src="features/live.js" defer></script>
-<main><header class="page-header"><div><small>DHANHQ · PAPER TRADING</small><h1>NIFTY Paper Desk</h1></div><span id="recording" class="muted" role="status">Paper files syncing</span></header>
+<title>NIFTY Paper Desk</title><link rel="stylesheet" href="style.css"><script src="strategies/shared.js" defer></script><script src="strategies/failed-breakout.js" defer></script><script src="strategies/breakout-retest.js" defer></script><script src="strategies/opening-range.js" defer></script><script src="strategies/ema20.js" defer></script><script src="strategies/oi-seller.js" defer></script><script src="strategies/v2-shared.js" defer></script><script src="strategies/failed-breakout-v2.js" defer></script><script src="strategies/ema20-v2.js" defer></script><script src="strategies/momentum.js" defer></script><script src="strategies/expiry-burst.js" defer></script><script src="strategies/oi-wall.js" defer></script><script src="market-notes.js" defer></script><script src="lib/dates.js" defer></script><script src="app.js" defer></script><script src="features/replay-catalog.js" defer></script><script src="features/commentary-timeline.js" defer></script><script src="features/replay.js" defer></script><script src="features/live.js" defer></script>
+<div class="desk-layout"><aside id="sidebar" aria-label="Desk navigation">
+<nav id="menus" aria-label="Paper desk views"></nav></aside><main><header class="page-header">
+<div class="heading-stack"><button id="menuToggle" class="small-button" type="button" aria-controls="sidebar" aria-expanded="true">☰ Menu</button><div><small>DHANHQ · PAPER TRADING</small><h1>NIFTY Paper Desk</h1></div></div><span id="recording" class="muted" role="status">Paper files syncing</span></header>
 <div class="panel bar"><div class="controls"><button id="connect">Connect data</button><button id="stop" disabled>Disconnect</button><label class="toggle"><input type="checkbox" id="arm" disabled> Auto paper entries</label></div><span id="feed" role="status">Disconnected</span></div>
 <div id="authStatus" class="auth-status" role="status">Checking Dhan token status</div>
-<nav id="menus" aria-label="Paper desk views"></nav>
+<div class="controls token-controls"><label>Token renewal<select id="tokenMode" disabled><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
+<button id="tokenUpdate" class="small-button" type="button" disabled>Update token now</button><span id="tokenActionStatus" role="status"></span></div>
 <section id="market">
 <div class="tiles">
 <div class="panel"><small>NIFTY 50</small><strong id="spot">—</strong><span id="history">Waiting for candles</span></div>
@@ -45,7 +48,7 @@
 <div id="versions" class="segmented" role="group" aria-label="Strategy version" hidden>
 <button id="version1" type="button" aria-pressed="true">V1</button><button id="version2" type="button" aria-pressed="false">V2</button></div></div>
 <button id="copyStrategy" type="button" class="small-button">Copy strategy</button></div>
-<p id="rule"></p><div id="v2Settings" hidden><p id="sessionLevels" class="muted"></p></div><p id="signal" class="signal-state" role="status"></p>
+<p id="rule"></p><label id="prototypeControl" class="toggle" hidden><input type="checkbox" id="prototypeArm"> Allow paper entries for this prototype</label><div id="v2Settings" hidden><p id="sessionLevels" class="muted"></p></div><p id="signal" class="signal-state" role="status"></p>
 <section class="ledger-block"><div class="bar"><h3>Open paper positions</h3><div class="controls">
 <select id="positionSelect" aria-label="Paper position to close" hidden></select><button id="exit" class="small-button" disabled>Close at live bid</button></div></div>
 <p id="capital" class="capital"></p><p id="position"></p><div id="openDetails"></div></section>
@@ -57,15 +60,17 @@
 <table class="journal-table"><thead><tr><th>Exit time</th><th>Contract</th><th>Qty</th><th>Entry ask</th><th>Exit bid</th><th>Gross</th><th>Brokerage</th><th id="chargesHead" hidden>Est. charges</th><th>Net</th><th>Exit reason</th><th>Details</th></tr></thead><tbody id="journal"></tbody></table></div>
 </section></section>
 <section id="backtest" class="panel" hidden>
-<h2>EMA20 historical replay</h2>
-<p class="muted">Spot-candle study of the V1 and V2 entry signals. Entries use the next five-minute open and exits use bar-close invalidation or the session cutoff. Results are directional NIFTY points. The replay excludes premium fills, Greeks, depth, spread and costs.</p>
+<h2>Historical backtest</h2>
+<p class="muted">All paper strategies and versions are listed. Replay samples completed NIFTY candles and reports directional points. It cannot reproduce option fills, Greeks, depth, spreads, brokerage or live risk controls. Dhan documents up to five years of intraday history.</p>
 <form id="backtestForm" class="controls">
+<label>Strategy<select id="backtestStrategy"></select></label><label>Version<select id="backtestVersion"></select></label>
 <label>From<input type="date" id="backtestFrom" required></label>
 <label>Through<input type="date" id="backtestThrough" required></label>
-<button id="runBacktest" type="submit">Run replay</button></form>
+<label id="backtestReferenceWrap" hidden>Historical context JSON<input id="backtestReference" type="file" accept=".json,application/json"><small>Upload verified expiry dates or dated OI wall snapshots for this setup.</small></label>
+<button id="runBacktest" type="submit">Run replay</button><button id="cancelBacktest" disabled type="button" class="small-button">Cancel</button></form>
 <p id="backtestStatus" role="status"></p>
-<div class="scroll"><table><thead><tr><th>Version</th><th>Signals</th><th>Trades</th><th>Winners</th><th>Net points</th><th>Skipped</th></tr></thead><tbody id="backtestTotals"></tbody></table></div>
-<div class="scroll"><table><thead><tr><th>Version</th><th>Direction</th><th>Entry</th><th>Exit</th><th>Points</th><th>Reason</th></tr></thead><tbody id="backtestRows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Version</th><th>Signals</th><th>Trades</th><th>Winners</th><th>Net points</th></tr></thead><tbody id="backtestTotals"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Direction</th><th>Entry</th><th>Exit</th><th>Points</th><th>Setup</th><th>Reason</th></tr></thead><tbody id="backtestRows"></tbody></table></div>
 </section>
 <section id="live" class="panel live-desk" hidden>
 <div class="bar"><h2>Live orders</h2><strong id="liveState" role="status">Server locked</strong></div>
@@ -87,6 +92,10 @@
 </section>
 <section id="commentary" class="panel" hidden>
 <div class="bar"><div><h2>Market Commentary</h2><p id="commentaryTime" class="muted"></p></div><button id="copyCommentary" class="small-button" type="button">Copy commentary</button></div>
+<section class="ledger-block"><div class="bar"><h3>Price-action timeline</h3><label>Interval<select id="commentInterval">
+<option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option>
+<option value="30">30 minutes</option><option value="60">1 hour</option><option value="day">Daily</option><option value="week">Weekly</option>
+</select></label></div><p id="timelineStatus" class="muted" role="status"></p><ol id="commentTimeline" class="comment-timeline" tabindex="0"></ol></section>
 <div id="commentaryNotes" class="notes-grid"></div>
 <section class="ledger-block"><h3>Indicators and option premiums</h3><div id="commentaryIndicators" class="notes-grid"></div></section>
 <section class="ledger-block"><h3>Strategy watch</h3><div class="scroll"><table class="monitor"><thead><tr><th>Strategy</th><th>Live status</th></tr></thead><tbody id="commentaryStrategies"></tbody></table></div></section>
@@ -94,4 +103,4 @@
 <dialog id="tradeDialog" aria-labelledby="tradeTitle"><div class="dialog-header bar"><div><small id="tradeStrategy"></small><h2 id="tradeTitle"></h2></div>
 <div class="controls"><button id="copyTrade" type="button" class="small-button">Copy details</button><form method="dialog"><button type="submit" class="small-button" autofocus>Close</button></form></div></div>
 <div id="tradeSummary" class="trade-summary"></div><div id="tradeBody" class="trade body"></div></dialog>
-</main></html>
+</main></div></html>

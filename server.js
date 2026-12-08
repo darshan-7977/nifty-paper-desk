@@ -46,6 +46,10 @@ const assets = {
   '/strategies/momentum.js': ['strategies/momentum.js', 'text/javascript'],
   '/market-notes.js': ['market-notes.js', 'text/javascript'],
   '/lib/dates.js': ['lib/dates.js', 'text/javascript'],
+  '/strategies/expiry-burst.js': ['strategies/expiry-burst.js', 'text/javascript'],
+  '/strategies/oi-wall.js': ['strategies/oi-wall.js', 'text/javascript'],
+  '/features/replay-catalog.js': ['features/replay-catalog.js', 'text/javascript'],
+  '/features/commentary-timeline.js': ['features/commentary-timeline.js', 'text/javascript'],
   '/features/replay.js': ['features/replay.js', 'text/javascript'],
   '/features/live.js': ['features/live.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],
@@ -68,6 +72,7 @@ let pendingLots;
 const marketDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
 
 const { parseDay, checkDates } = require('./lib/dates');
+const writeReplayRecord = require('./lib/replay-log').replayLog({ root: recordRoot, json, marketDay });
 const handleLive = require('./lib/live-orders').liveOrders({
   enabled: process.env.DHAN_LIVE_TRADING === 'true', client, token: auth.current,
   marketDay, loadLots, recordRoot, origin, json,
@@ -165,7 +170,7 @@ async function loadLots() {
 
 function stream(req, res, rawIds) {
   if (req.headers['sec-fetch-site'] !== 'same-origin') return json(res, 403, { message: 'Open the local dashboard first.' });
-  if (rawIds != null && !/^\d{1,10}(,\d{1,10}){0,15}$/.test(rawIds)) {
+  if (rawIds != null && !/^\d{1,10}(,\d{1,10}){0,17}$/.test(rawIds)) {
     return json(res, 400, { message: 'Invalid option IDs.' });
   }
   const ids = rawIds ? rawIds.split(',').map(Number) : [13];
@@ -258,6 +263,15 @@ const server = http.createServer(async (req, res) => {
   if (req.headers.host !== host + ':' + port) return json(res, 403, { message: 'Use the loopback address.' });
 
   if (req.url.startsWith('/api/live/')) return handleLive(req, res);
+  if (req.method === 'POST' && ['/api/backtest-runs', '/api/auth/auto', '/api/auth/manual', '/api/auth/update'].includes(req.url)) {
+    if (req.headers.origin !== origin) return json(res, 403, { message: 'Open the local dashboard first.' });
+    if (req.url === '/api/backtest-runs') return writeReplayRecord(req, res);
+    try {
+      if (req.url === '/api/auth/update') await auth.check(true);
+      else await auth.setAutomatic(req.url === '/api/auth/auto');
+      return json(res, 200, auth.status());
+    } catch { return json(res, 500, { message: 'Could not update token scheduling.' }); }
+  }
   if (req.method === 'GET' && req.url === '/api/auth') return json(res, 200, auth.status());
   if (req.method === 'GET' && req.url === '/api/diagnostics') return json(res, 200, diag.snapshot());
   if (req.method === 'POST' && req.url === '/api/ui-event') {
@@ -328,7 +342,12 @@ const server = http.createServer(async (req, res) => {
     const from = req.headers['x-from'], through = req.headers['x-through'];
     const error = checkDates(from, through, marketDay.format(new Date()), 31);
     if (error) return json(res, 400, { message: error });
-    const warmup = new Date(parseDay(from) - 7 * 86400000).toISOString().slice(0, 10);
+    const today = marketDay.format(new Date());
+    const minimumYear = Number(today.slice(0, 4)) - 5;
+    const sameDate = minimumYear + today.slice(4);
+    const minDay = parseDay(sameDate) ?? parseDay(minimumYear + '-02-28');
+    if (parseDay(from) < minDay) return json(res, 400, { message: 'Historical replay is limited to five calendar years.' });
+    const warmup = new Date(Math.max(minDay, parseDay(from) - 7 * 86400000)).toISOString().slice(0, 10);
     payload = { securityId: '13', exchangeSegment: 'IDX_I', instrument: 'INDEX', interval: 1, oi: false,
       fromDate: warmup + ' 09:15:00', toDate: through + ' 15:30:00' };
   }

@@ -4,9 +4,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
 const hour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' });
-const strategies = new Set(['sweep', 'retest', 'opening', 'ema', 'oi-seller', 'sweep-v2', 'ema-v2', 'momentum']);
+const strategies = new Set(['sweep', 'retest', 'opening', 'ema', 'oi-seller', 'sweep-v2', 'ema-v2', 'momentum', 'expiry-burst', 'oi-wall']);
 const names = { sweep: 'failed-breakout-v1', ema: 'ema20-v1', 'sweep-v2': 'failed-breakout-v2',
-  'ema-v2': 'ema20-v2', momentum: 'intraday-momentum', retest: 'breakout-retest', opening: 'opening-range', 'oi-seller': 'oi-seller-wall-break' };
+  'ema-v2': 'ema20-v2', momentum: 'intraday-momentum', 'expiry-burst': 'expiry-burst', 'oi-wall': 'oi-wall-rejection', retest: 'breakout-retest', opening: 'opening-range', 'oi-seller': 'oi-seller-wall-break' };
 
 function createArchive(root) {
   const status = { ticks: 0, orders: 0, droppedTicks: 0, tickError: null, orderError: null };

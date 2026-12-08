@@ -52,3 +52,16 @@ a{color:#92dfcd}
 .live-desk button{background:#ffb17e;color:#30180c}.live-desk button#liveSubmit{background:#ff8b6b}
 .live-warning{color:#ffceac;border-left:3px solid #ff8b6b;padding:8px 12px;background:#35231b}
 #backtest .scroll{margin-top:12px}#journalDateStatus:empty{display:none}
+
+.desk-layout{display:flex;align-items:flex-start;max-width:1720px;margin:auto}
+.desk-layout>main{flex:1;min-width:0;width:100%;margin:0 auto}
+#sidebar{flex:0 0 218px;position:sticky;top:0;max-height:100vh;overflow:auto;margin:24px 0 24px 18px;padding:12px;background:#101b29;border:1px solid #2a3b51;border-radius:12px}
+#menus{display:grid;gap:8px;margin:0}#menus details{padding:3px 0}#menus summary{cursor:pointer;padding:6px;color:#aabbd0;font-size:13px}
+#menus button{display:block;width:100%;text-align:left;margin:3px 0;background:#1c2a3c}
+#menus button[aria-pressed=true]{background:#91e4cf;color:#0a2620}
+.heading-stack{display:flex;gap:12px;align-items:center}
+.token-controls{margin-bottom:16px}.token-controls label{display:flex;align-items:center;gap:8px}
+.comment-timeline{padding:0;list-style:none;max-height:390px;overflow:auto}
+.comment-timeline li{display:grid;grid-template-columns:minmax(145px,auto) 1fr;gap:12px;padding:10px;border-bottom:1px solid #2a3b51}
+.comment-timeline time{color:#91e4cf;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.desk-layout{display:block}#sidebar{position:static;margin:12px 12px 0;max-height:60vh}.comment-timeline li{grid-template-columns:1fr;gap:3px}}

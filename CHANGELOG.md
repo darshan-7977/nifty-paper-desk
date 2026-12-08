@@ -6,6 +6,14 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-08 · Sidebar, commentary timeline, versioned backtests and prototypes
+
+- Added collapsible navigation and completed 5/10/15/30/60-minute, daily and weekly price-action commentary.
+- Extended the spot-candle backtest to every strategy and existing version. Added five-year date validation, chunked requests, optional historical context for OI and expiry, cancellation and separate versioned run records.
+- Added automatic/manual token scheduling and a confirmed manual-update action.
+- Added disarmed-by-default Expiry Burst and OI Wall Rejection paper ledgers with a one-entry-per-day limit. Existing rules and log schemas are preserved. Docker uses its current data mount for the new preferences and run records.
+- Verified all ten replay selections, missing-input coverage, commentary buckets, prototype signal and disarmed state, token mode persistence and simulated manual renewal, installed endpoints and separate backtest record writes.
+
 ## 2026-12-08 · EMA replay, dated journals, live ticket, and deployment
 
 - Added an EMA20 V1/V2 spot-candle replay tab and independent per-ledger date filters for closed trades and realized P&L.

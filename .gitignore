@@ -11,3 +11,5 @@ node_modules/
 live-orders/
 desk-data/
 *.7z
+.dhan-auth-mode*
+backtests/

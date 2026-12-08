@@ -29,6 +29,8 @@ const lastUiLog = new Map();
 let run;
 let active = 'market';
 const journalDates = new Map();
+const prototypeArmed = new Set();
+const isPrototype = id => ['expiry-burst', 'oi-wall'].includes(id);
 let renderedJournal;
 let renderedLength;
 let renderedPosition;
@@ -188,7 +190,7 @@ function onQuote(state, quote) {
       if (block) { signal.status = label(leg) + ' · ' + block; continue; }
     }
     const guard = entryBlock({ quote, previous, leg, chainAt: state.chainAt, spot: state.spot,
-      setup, now, reversal: id === 'sweep' || id === 'sweep-v2' });
+      setup, now, reversal: id === 'sweep' || id === 'sweep-v2' || id === 'oi-wall' });
     if (guard) { signal.status = label(leg) + ' · ' + guard; continue; }
     const candlesForLeg = state.histories.get(leg.id) || [];
     const plan = isMomentum ? momentumPlan(candlesForLeg, quote, leg, setup, ledger, now) :
@@ -196,6 +198,11 @@ function onQuote(state, quote) {
       v2 ? v2Plan(candlesForLeg, quote, leg, setup, now, estimatedCosts) :
         premiumPlan(candlesForLeg, quote, now, leg.paper_lot_size);
     if (plan.block) { signal.status = label(leg) + ' · ' + plan.block; continue; }
+    if (isPrototype(id) && (!prototypeArmed.has(id) ||
+        ledger.journal.some(t => sessionKey(t.at / 1000) === sessionKey(now / 1000)))) {
+      signal.status = prototypeArmed.has(id) ? 'Prototype has already traded today' : 'Prototype paper entries disarmed';
+      continue;
+    }
     if (!el('arm').checked || storageError) { signal.status = 'Passed · ' + label(leg) + ' · auto entries off'; continue; }
     const position = {
       id: leg.id, expiry: leg.expiry, strike: leg.strike, side: leg.side, at: now,
@@ -262,6 +269,8 @@ async function indexLoop(state) {
     const bars = candles(raw, Date.now());
     const now = Date.now();
     state.context = indexContext(bars, now);
+    state.burstContext = burstContext(fiveMinute(bars));
+    state.timelineBars = bars;
     state.v2 = v2Context(bars, state.context);
     state.momentum = momentumContext(bars, now);
     state.commentaryBars = fiveMinute(bars.filter(bar => sessionKey(bar.t) === sessionKey(now / 1000)));
@@ -555,6 +564,8 @@ function renderLedger(now) {
     [strategyDisplay(active), el('rule').textContent, el('signal').textContent, el('total').textContent,
       ...(isV2(active) ? [el('sessionLevels').textContent] : [])].join('\n'));
   el('rule').textContent = strategy.rule;
+  el('prototypeControl').hidden = !isPrototype(active);
+  el('prototypeArm').checked = prototypeArmed.has(active);
   el('signal').textContent = signalText(active, now);
   el('exit').disabled = !p || !canExit(p, q, now);
   el('position').textContent = p ? label(p) + ' · ' + lotQuantity(p) + ' units · Entry ' + money(p.entry) +
@@ -622,13 +633,18 @@ function selectedPosition() {
   return ledgers[active] ? positionsFor(active)[Number(el('positionSelect').value) || 0] : null;
 }
 
-let lastSeenToken;
+let lastSeenToken, tokenActionBusy = false;
 async function refreshAuthStatus() {
   const target = el('authStatus');
   try {
     const response = await fetch('/api/auth', { signal: AbortSignal.timeout(6000) });
     if (!response.ok) throw new Error('auth status unavailable');
     const auth = await response.json();
+    if (!tokenActionBusy) {
+      el('tokenMode').value = auth.automatic === false ? 'manual' : 'auto';
+      el('tokenMode').disabled = false;
+      el('tokenUpdate').disabled = !auth.canUpdate;
+    }
     if (auth.state === 'Active' && auth.lastUpdatedAt && auth.lastUpdatedAt !== lastSeenToken) {
       lastSeenToken = auth.lastUpdatedAt;
       if (run?.indexFeed?.readyState === EventSource.CLOSED) startIndexFeed(run);
@@ -706,6 +722,7 @@ function noteCards(target, items) {
 }
 
 function renderCommentary(now) {
+  renderTimeline(now);
   const notes = commentaryFor(run, now);
   const indicators = [];
   const ctx = run?.context;
@@ -765,6 +782,8 @@ function startIndexFeed(state) {
     scanSeller(state, tick, previous, now);
     scanV2(state, tick, previous, now);
     scanMomentum(state, tick, now);
+    scanExpiryBurst(state, now);
+    scanOiWall(state, now);
   }, status => { state.indexStatus = status; });
 }
 
@@ -821,13 +840,15 @@ function selectView(id) {
   else el('liveArm').checked = false;
   const family = strategyFamily(id);
   if (family in versionByStrategy) versionByStrategy[family] = id;
-  for (const button of el('menus').children) button.setAttribute('aria-pressed', String(button.dataset.view === family));
+  for (const button of el('menus').querySelectorAll('button[data-view]')) button.setAttribute('aria-pressed', String(button.dataset.view === family));
   el('market').hidden = id !== 'market';
   el('usage').hidden = id !== 'usage';
   el('comparison').hidden = id !== 'comparison';
   el('commentary').hidden = id !== 'commentary';
   el('paper').hidden = !ledgers[id];
   if (id === 'usage') usageLoop();
+  if (id === 'commentary') loadCommentaryHistory();
+  if (window.matchMedia('(max-width: 760px)').matches) setMenu(false);
   render();
 }
 
@@ -849,16 +870,57 @@ el('logLevel').onchange = renderDiagnostics;
 el('compareFrom').value = calendar.format(Date.now() - 6 * 86400000);
 el('compareThrough').value = calendar.format(Date.now());
 el('compareFrom').onchange = el('compareThrough').onchange = renderComparison;
-for (const item of [{ id: 'market', name: 'Market' }, ...strategies.filter(x => !isV2(x.id)),
-  { id: 'backtest', name: 'Backtest' }, { id: 'live', name: 'Live orders' },
-  { id: 'comparison', name: 'Comparison' }, { id: 'usage', name: 'API usage' }, { id: 'commentary', name: 'Commentary' }]) {
-  const button = document.createElement('button');
-  button.textContent = item.id === 'sweep' ? 'Failed Breakout' : item.name;
-  button.dataset.view = item.id;
-  button.setAttribute('aria-pressed', String(item.id === active));
-  button.onclick = () => selectView(versionByStrategy[item.id] || item.id);
-  el('menus').append(button);
+el('prototypeArm').onchange = () => {
+  if (el('prototypeArm').checked) prototypeArmed.add(active);
+  else prototypeArmed.delete(active);
+};
+function setMenu(visible) {
+  el('sidebar').hidden = !visible;
+  el('menuToggle').setAttribute('aria-expanded', String(visible));
 }
+el('menuToggle').onclick = () => setMenu(el('sidebar').hidden);
+setMenu(!window.matchMedia('(max-width: 760px)').matches);
+
+function menuGroup(title, list) {
+  const group = document.createElement('details');
+  group.open = true;
+  const heading = document.createElement('summary');
+  heading.textContent = title;
+  group.append(heading);
+  for (const item of list) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = item.id === 'sweep' ? 'Failed Breakout' : item.name;
+    button.dataset.view = item.id;
+    button.setAttribute('aria-pressed', String(item.id === active));
+    button.onclick = () => selectView(versionByStrategy[item.id] || item.id);
+    group.append(button);
+  }
+  el('menus').append(group);
+}
+menuGroup('Market', [{ id: 'market', name: 'Overview' }, { id: 'commentary', name: 'Commentary' }]);
+menuGroup('Paper strategies', strategies.filter(x => !isV2(x.id)));
+menuGroup('Research', [{ id: 'backtest', name: 'Backtest' }, { id: 'comparison', name: 'Comparison' }]);
+menuGroup('Account', [{ id: 'live', name: 'Live orders' }, { id: 'usage', name: 'API usage' }]);
+
+async function changeTokenSetting(action) {
+  if (tokenActionBusy) return;
+  tokenActionBusy = true;
+  el('tokenMode').disabled = el('tokenUpdate').disabled = true;
+  const target = el('tokenActionStatus');
+  target.textContent = action === 'update' ? 'Requesting token update…' : 'Saving…';
+  try {
+    const response = await fetch('/api/auth/' + action, { method: 'POST' });
+    const value = await response.json();
+    if (!response.ok) throw new Error(value.message || 'Token request failed.');
+    target.textContent = action === 'update' ? (value.message || 'Token status refreshed.') : 'Scheduling preference saved.';
+  } catch (error) { target.textContent = error.message; }
+  finally { tokenActionBusy = false; await refreshAuthStatus(); }
+}
+el('tokenMode').onchange = () => changeTokenSetting(el('tokenMode').value);
+el('tokenUpdate').onclick = () => {
+  if (window.confirm('Update the Dhan access token now? Other apps using the old token may disconnect.')) changeTokenSetting('update');
+};
 setInterval(render, 750);
 setInterval(usageLoop, 5000);
 setInterval(refreshAuthStatus, 15000);

@@ -47,11 +47,15 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
   const malformedSetup = Boolean(pin || totpSecret) && !generate;
   const mode = generate ? 'Automatic generation' : 'Automatic renewal';
   const file = path.join(root, '.dhan-token.json');
+  const modeFile = path.join(root, '.dhan-auth-mode');
+  let automatic = true;
   const signature = createHash('sha256').update(JSON.stringify([client, seed])).digest('hex');
   let token = seed, meta = claims(seed), lastUpdatedAt = meta.issued, lastAttemptAt, retryAt;
   let error, blocked = false, writePending = false, inFlight, interval, stopping = false;
 
   async function load() {
+    try { automatic = (await fs.readFile(modeFile, 'utf8')).trim() === 'auto'; }
+    catch (err) { if (err.code !== 'ENOENT') { automatic = false; log('WARN', 'Auth', 'Token scheduling preference unavailable'); } }
     try {
       const saved = JSON.parse(await fs.readFile(file, 'utf8'));
       if (saved.signature !== signature || typeof saved.token !== 'string') return;
@@ -83,23 +87,33 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
     return Math.max(retryAt || 0, meta.expiry ? meta.expiry - lead : now);
   }
 
+  async function setAutomatic(value) {
+    const desired = value === true;
+    const temp = modeFile + '.tmp';
+    await fs.writeFile(temp, desired ? 'auto\n' : 'manual\n', { mode: 0o600 });
+    await fs.rename(temp, modeFile);
+    automatic = desired;
+    return status();
+  }
+
   function status() {
     const now = clock();
     const nextAt = next(now);
     const state = error ? 'Attention' : !token ? 'Missing' : meta.expiry == null ? 'Expiry unknown' :
       meta.expiry <= now ? 'Expired' : 'Active';
-    return { mode, state, lastUpdatedAt, expiresAt: meta.expiry ?? null, nextAt, lastAttemptAt,
+    return { mode, state, automatic, canUpdate: nextAt != null, lastUpdatedAt, expiresAt: meta.expiry ?? null,
+      nextAt: automatic ? nextAt : null, lastAttemptAt,
       message: error || (malformedSetup ? 'PIN/TOTP settings incomplete or invalid. Using renewal mode.' :
         nextAt == null && state !== 'Active' ? 'Add a fresh Dhan Web token to .env and restart.' : null),
       persisted: !writePending };
   }
 
-  async function refresh() {
+  async function refresh(force) {
     if (stopping) return;
     await persist();
     const now = clock();
     const due = next(now);
-    if (due == null || due > now) return;
+    if (due == null || (force ? now - (lastAttemptAt || 0) < 30000 : !automatic || due > now)) return;
     lastAttemptAt = now;
     try {
       const url = new URL(generate ? 'https://auth.dhan.co/app/generateAccessToken' : 'https://api.dhan.co/v2/RenewToken');
@@ -117,7 +131,7 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
         blocked = !generate && [400, 401, 403].includes(response.status);
         retryAt = clock() + retryDelay;
         error = blocked ? 'Dhan refused renewal. Replace the seed with an active Dhan Web token and restart.' :
-          'Dhan token update failed (HTTP ' + response.status + '). Will retry.';
+          'Dhan token update failed (HTTP ' + response.status + ').';
         log('WARN', 'Auth', 'Token update rejected', { status: response.status });
         return;
       }
@@ -127,7 +141,7 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
       if (typeof replacement !== 'string' || replacement === token ||
           !(replacementMeta.expiry > Math.max(clock(), meta.expiry || 0)) ||
           (replacementMeta.dhanClientId != null && String(replacementMeta.dhanClientId) !== client)) {
-        error = 'Dhan returned no usable replacement token. Will retry.';
+        error = 'Dhan returned no usable replacement token.';
         retryAt = clock() + retryDelay;
         log('WARN', 'Auth', 'Token response missing a usable replacement');
         return;
@@ -143,17 +157,17 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
       onRotate();
     } catch {
       retryAt = clock() + retryDelay;
-      error = 'Token update unavailable. Will retry.';
+      error = 'Token update unavailable.';
       log('WARN', 'Auth', 'Token update unavailable');
     }
   }
 
-  function check() {
-    if (!inFlight) inFlight = refresh().finally(() => { inFlight = null; });
+  function check(force = false) {
+    if (!inFlight) inFlight = refresh(force).finally(() => { inFlight = null; });
     return inFlight;
   }
 
-  return { current: () => token, status, check, load,
+  return { current: () => token, status, check, load, setAutomatic,
     start() { check(); interval = setInterval(check, 60000); interval.unref(); },
     async close() { stopping = true; clearInterval(interval); await inFlight; } };
 }
