@@ -37,6 +37,7 @@ const assets = {
   '/strategies/shared.js': ['strategies/shared.js', 'text/javascript'],
   '/strategies/failed-breakout.js': ['strategies/failed-breakout.js', 'text/javascript'],
   '/strategies/breakout-retest.js': ['strategies/breakout-retest.js', 'text/javascript'],
+  '/strategies/opening-range-v2.js': ['strategies/opening-range-v2.js', 'text/javascript'],
   '/strategies/opening-range.js': ['strategies/opening-range.js', 'text/javascript'],
   '/strategies/ema20.js': ['strategies/ema20.js', 'text/javascript'],
   '/strategies/oi-seller.js': ['strategies/oi-seller.js', 'text/javascript'],
@@ -171,7 +172,7 @@ async function loadLots() {
 
 function stream(req, res, rawIds) {
   if (req.headers['sec-fetch-site'] !== 'same-origin') return json(res, 403, { message: 'Open the local dashboard first.' });
-  if (rawIds != null && !/^\d{1,10}(,\d{1,10}){0,17}$/.test(rawIds)) {
+  if (rawIds != null && !/^\d{1,10}(,\d{1,10}){0,18}$/.test(rawIds)) {
     return json(res, 400, { message: 'Invalid option IDs.' });
   }
   const ids = rawIds ? rawIds.split(',').map(Number) : [13];

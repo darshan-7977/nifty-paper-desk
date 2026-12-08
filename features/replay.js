@@ -93,7 +93,7 @@ async function replayStrategy(bars, selection, from, through, reference = {}, co
     }
     if (minuteIST(bar.t + 60) >= 925) cutoffReached = true;
     if (day >= from && hasInput && !cutoffReached) {
-      if (selection.id.endsWith('-v2')) {
+      if (isV2(selection.id)) {
         if (freshFive || previousContextSize === -1) state.v2 = v2Context([...days.flat(), ...current], state.context);
         if (state.v2) state.v2.last = bar;
         state.sessionLevels = sessionLevels(state.context, now, state.sessionLevels);
@@ -107,14 +107,18 @@ async function replayStrategy(bars, selection, from, through, reference = {}, co
       if (ordinary) scan(state, tick, now);
       else {
         state.previousSpot = tick.price;
-        if (id.endsWith('-v2')) scanV2(state, tick, previousSpot, now);
+        if (id === 'opening-v2') {
+          if (freshFive) state.openingV2 = opening15Context(five.slice(-75), now);
+          scanOpeningV2(state, now);
+        }
+        else if (isV2(id)) scanV2(state, tick, previousSpot, now);
         else if (id === 'momentum') scanMomentum(state, tick, now);
         else if (id === 'oi-seller') scanSeller(state, tick, previousSpot, now);
         else if (id === 'oi-wall') scanOiWall(state, now);
         else if (id === 'expiry-burst') scanExpiryBurst(state, now);
       }
       const candidate = signals[id].candidate;
-      const cutoff = id.endsWith('-v2') || id === 'expiry-burst' ? 900 : 915;
+      const cutoff = isV2(id) || id === 'expiry-burst' ? 900 : 915;
       if (candidate && candidate !== used && now <= candidate.until && minuteIST(bar.t + 60) >= 556 &&
           minuteIST(bar.t + 60) < cutoff) {
         used = candidate;

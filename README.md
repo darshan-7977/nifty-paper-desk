@@ -40,11 +40,11 @@ The browser shows the last update, expiry and next attempt in India time. The in
 | **Market** | Live index price and connection status; prior-session, opening and recent ranges; five-minute EMA; strategy status; options shortlist with bid/ask, visible depth, Greeks, IV, OI, exact-premium candle range and timestamp; historical S1–S3 and R1–R3. |
 | **Failed Breakout** | Toggle between V1 and V2. Each version has its own position state, capital figures, journal and reasons for passing or blocking a setup. |
 | **Breakout retest** | Prior-session breakout and retest signals, with an independent ledger. |
-| **Opening range** | Opening-range break signals, with an independent ledger. |
+| **Opening range** | V1 and V2 have separate journals. V2 is selected initially and uses completed 15-minute break confirmation. |
 | **5-minute 20 EMA** | Toggle between V1 and V2. Each version has an independent ledger. |
 | **Intraday Momentum** | Separate all-session breakout/retest ledger, available paper cash, and live premium and underlying trailing stops. |
 | **OI Seller Wall Break** | OI support/resistance candidates, put-call ratio (PCR), high-delta options, available paper cash, and journal. |
-| **Comparison** | Four rows for Failed Breakout V1/V2 and EMA20 V1/V2. Shows trade count, brokerage, net P&L, and exit-reason counts for closed trades by exit date. The default window covers seven calendar days. Earlier one-unit trades retain their original quantity. |
+| **Comparison** | Rows for Failed Breakout, EMA20 and Opening Range, with V1 and V2 for each. Shows trade count, brokerage, net P&L, and exit-reason counts for closed trades by exit date. The default window covers seven calendar days. Earlier one-unit trades retain their original quantity. |
 | **API usage** | Endpoint counters, recent rate, latest status, HTTP 429 responses, WebSocket activity, archive state, and filterable diagnostics. |
 | **Expiry Burst / OI Wall Rejection** | Independent paper-only prototypes. Each requires separate opt-in and supports one entry per day. |
 | **Commentary** | Candle-based descriptions of structure, price bursts, compression, sweeps and strategy status; approximate option VWAP, prior-range Fibonacci levels, EMA and ATR. |
@@ -67,14 +67,15 @@ A candidate normally has 45 seconds to qualify. The desk checks that the latest 
 | --- | --- |
 | **Failed Breakout V1** | Watches prior-session high/low and the last three contiguous completed one-minute bars. A two-point sweep followed by a two-point reclaim within 45 seconds creates a call candidate at support or a put candidate at resistance. |
 | **Breakout retest** | NIFTY moves more than four points through the prior-session high/low, returns within three points and then continues at least four points beyond it. The five-minute retest window belongs to setup formation. |
-| **Opening range** | After the first 15 completed minutes, a completed five-minute close crosses more than two points outside the range relative to the preceding five-minute close. |
+| **Opening Range V1** | Legacy scanner, disabled for new entries by default. After the first 15 completed minutes, a completed five-minute close crosses more than two points outside the range relative to the preceding five-minute close. |
+| **Opening Range V2** | The completed 09:15–09:30 candle provides the range. A subsequent completed 15-minute candle must cross and close more than two NIFTY points outside it. The previous 15-minute close must be on the other side of that threshold. |
 | **EMA20 V1** | A completed five-minute candle touches the preceding EMA and closes on the proper side of a rising/falling current EMA with matching candle direction. |
 | **OI Seller Wall Break** | Watches the strongest qualifying put and call OI zones (at least 5,00,000 OI, within 350 points) alongside prior-session and pivot levels. It watches within 45 points and requires a five-point break. PCR provides context. Options need absolute delta of at least 0.60 plus the shared Greek checks and premium confirmation. Starting paper capital is ₹1,00,000. A 30-point NIFTY stop and 55-point target are also projected into premium using absolute delta × 0.9. |
 | **Failed Breakout V2** | Added to reduce fee-heavy repeat entries. Requires a completed one-minute reclaim after sweeping a saved prior-session, opening-range, or S1/R1 level. The required distance is at least two points or 12% of five-minute volatility, whichever is larger. |
 | **Intraday Momentum** | Direct break or confirmed retest at the previous three completed sessions’ highs/lows or a tight 30-minute consolidation. Entry requires follow-through beyond the signal candle. One position, two daily entries, and no fixed profit target. |
 | **EMA20 V2** | Added to test tighter entries, reachable targets and completed-bar invalidation. Requires a three-bar EMA slope of at least 12% of five-minute volatility, a directional touch and reclaim/rejection, and proximity to the trigger. |
 
-The first four ledgers use the shared premium plan. It requires eight contiguous completed one-minute premium bars and a bullish last bar relative to its open and prior close. The stop sits below the four-bar premium low with a spread buffer. The target references the recent premium range or prior-session high, with a two-times-risk fallback when there is no overhead reference. Entry requires at least 1.5× planned reward/risk after brokerage.
+The baseline ledgers and Opening Range V2 use the shared premium plan. It requires eight contiguous completed one-minute premium bars and a bullish last bar relative to its open and prior close. The stop sits below the four-bar premium low with a spread buffer. The target references the recent premium range or prior-session high, with a two-times-risk fallback when there is no overhead reference. Entry requires at least 1.5× planned reward/risk after brokerage.
 
 V2 allows up to two distinct open positions and four entries per session date in each ledger. It blocks equivalent setups, imposes a 10-minute cooldown on similar levels after exit, and stops opening positions before 15:00. V2 checks three completed premium candles and caps its target by a confirmed premium swing, a volatility/delta/time estimate, and a two-times-risk target. A plan needs no more than ₹1,000 estimated one-lot loss, at least ₹400 net potential reward, and at least 1.5× net reward/risk. Failed Breakout V2 invalidates at a completed one-minute close through the level. EMA20 V2 uses a completed five-minute close through the current EMA. Hard premium stops and targets still apply.
 
@@ -108,7 +109,7 @@ Node binds to `127.0.0.1:8766` and serves only listed frontend assets. The brows
 | --- | --- |
 | `GET /` and listed frontend assets | Serves the dashboard and its public scripts/styles from a fixed allowlist. |
 | `GET /api/feed` | Relays the Dhan spot ticker for NIFTY, ID `13`, segment `IDX_I`. |
-| `GET /api/feed?ids=...` | Relays full market-feed packets for up to 16 validated numeric option IDs in `NSE_FNO`. Includes shortlisted options and open contracts. |
+| `GET /api/feed?ids=...` | Relays full market-feed packets for up to 19 validated numeric option IDs in `NSE_FNO`. Includes shortlisted options and open contracts. |
 | `POST /api/expiries` | Calls Dhan `/v2/optionchain/expirylist` to obtain available expiries. |
 | `POST /api/chain` | Calls Dhan `/v2/optionchain` for `x-expiry` and adds verified lot sizes using the public instrument master. |
 | `POST /api/history` | Calls Dhan `/v2/charts/intraday` for one-minute candles from seven calendar days ago through the current session. The optional `x-security-id` selects an exact premium; the default is NIFTY. |
@@ -238,3 +239,8 @@ Market shows two distinct views. The **Strike shortlist** explorer can browse th
 The expandable **Paper execution shortlist** continues to show the strategy-ranked contracts, live bids/asks, Greeks and premium candles. The active desk expiry rolls to the next listed expiry after 15:30 on expiry day. Research selection does not change orders, strategy thresholds or market subscriptions.
 
 The explorer displays the chain's reference spot and the high/low/last close from today's completed NIFTY candles separately. Nearby put and call OI concentrations are the largest positive OI on each respective side of the snapshot's spot within the selected strike window. Whole-expiry concentrations use every strike. OI is a contract count for that expiry and timestamp, not a record of where NIFTY traded earlier. Missing OI, quotes and lot sizes display as unavailable.
+
+
+## Per-strategy paper entry switch
+
+Every paper strategy or version has an **Enable new paper entries for this version** switch. The preference is saved in the current browser profile and requires the global **Auto paper entries** switch as well. Disabling a version blocks new fills and clears its pending setup. It keeps its journal, permits manual exits, and continues monitoring any open paper positions while connected. Existing ORB trades stay in the V1 ledger. V1 starts disabled and the new V2 starts enabled for new paper signals, subject to the global switch. Prototype ledgers keep their default-off behavior and daily entry caps.

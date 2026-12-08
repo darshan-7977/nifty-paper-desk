@@ -23,14 +23,16 @@ const estimatedCosts = 0;
 const archiveSynced = new Set();
 let archiveBusy = false;
 let archiveRetry;
-let versionByStrategy = { sweep: 'sweep', ema: 'ema' };
+const versionByStrategy = { sweep: 'sweep', ema: 'ema', opening: 'opening-v2' };
 let usageResult, usageError, diagnosticsResult;
 const lastUiLog = new Map();
 let run;
 let active = 'market';
 const journalDates = new Map();
-const prototypeArmed = new Set();
 const isPrototype = id => ['expiry-burst', 'oi-wall'].includes(id);
+const strategyEnabled = Object.fromEntries(strategies.map(({ id }) => [
+  id, typeof saved?.strategyEnabled?.[id] === 'boolean' ? saved.strategyEnabled[id] : id !== 'opening' && !isPrototype(id),
+]));
 let renderedJournal;
 let renderedLength;
 let renderedPosition;
@@ -49,7 +51,7 @@ window.addEventListener('error', () => uiLog('client-error'));
 window.addEventListener('unhandledrejection', () => uiLog('client-error'));
 
 function save() {
-  try { localStorage.setItem(key, JSON.stringify({ ledgers, sessionLevels: sessionCache })); }
+  try { localStorage.setItem(key, JSON.stringify({ ledgers, sessionLevels: sessionCache, strategyEnabled })); }
   catch {
     storageError = true;
     uiLog('browser-storage-unavailable');
@@ -169,7 +171,7 @@ function onQuote(state, quote) {
       if (reason) closeTrade(id, quote, reason, p);
       else if (isMomentum && (p.stop !== stop || p.structureStop !== structureStop)) save();
     }
-    if (!v2 && positions.length) continue;
+    if (!strategyEnabled[id] || (!v2 && positions.length)) continue;
     const setup = signal.candidate;
     if (!setup || now > setup.until || leg?.side !== setup.side) continue;
     const minute = minuteIST(now / 1000);
@@ -198,9 +200,8 @@ function onQuote(state, quote) {
       v2 ? v2Plan(candlesForLeg, quote, leg, setup, now, estimatedCosts) :
         premiumPlan(candlesForLeg, quote, now, leg.paper_lot_size);
     if (plan.block) { signal.status = label(leg) + ' · ' + plan.block; continue; }
-    if (isPrototype(id) && (!prototypeArmed.has(id) ||
-        ledger.journal.some(t => sessionKey(t.at / 1000) === sessionKey(now / 1000)))) {
-      signal.status = prototypeArmed.has(id) ? 'Prototype has already traded today' : 'Prototype paper entries disarmed';
+    if (isPrototype(id) && ledger.journal.some(t => sessionKey(t.at / 1000) === sessionKey(now / 1000))) {
+      signal.status = 'Prototype has already traded today';
       continue;
     }
     if (!el('arm').checked || storageError) { signal.status = 'Passed · ' + label(leg) + ' · auto entries off'; continue; }
@@ -273,7 +274,9 @@ async function indexLoop(state) {
     const bars = candles(raw, Date.now());
     const now = Date.now();
     state.context = indexContext(bars, now);
-    state.burstContext = burstContext(fiveMinute(bars));
+    const five = fiveMinute(bars);
+    state.burstContext = burstContext(five);
+    state.openingV2 = opening15Context(five, now);
     state.timelineBars = bars;
     const session = bars.filter(bar => sessionKey(bar.t) === sessionKey(now / 1000));
     state.sessionRange = session.length ? { ...range(session), close: session.at(-1).c } : null;
@@ -318,6 +321,7 @@ async function premiumLoop(state) {
 
 function signalText(id, now) {
   const p = ledgers[id].position;
+  if (!strategyEnabled[id]) return positionsFor(id).length ? 'New entries disabled · Open positions still monitored' : 'New entries disabled';
   if (p) return 'Open · ' + label(p);
   if (!run) return 'Disconnected';
   if (!fresh(run.spot, now)) return 'Waiting for fresh index ticks';
@@ -379,7 +383,7 @@ function compareMetrics(trades, from, through) {
 let compareSignature;
 function renderComparison() {
   const from = el('compareFrom').value, through = el('compareThrough').value;
-  const ids = ['sweep', 'sweep-v2', 'ema', 'ema-v2'];
+  const ids = ['sweep', 'sweep-v2', 'ema', 'ema-v2', 'opening', 'opening-v2'];
   const signature = [from, through, ...ids.map(id => ledgers[id].journal.length)].join('|');
   if (signature === compareSignature) return;
   compareSignature = signature;
@@ -397,7 +401,7 @@ function renderComparison() {
   for (const [i, result] of summaries.entries()) {
     const reasons = [...result.reasons].sort((a, b) => b[1] - a[1])
       .map(([name, count]) => name + ' ×' + count).join(' · ');
-    row(rows, [i < 2 ? 'Failed Breakout' : 'EMA20', isV2(ids[i]) ? 'V2' : 'V1',
+    row(rows, [i < 2 ? 'Failed Breakout' : i < 4 ? 'EMA20' : 'Opening Range', ids[i].endsWith('-v2') ? 'V2' : 'V1',
       result.count, money(result.brokerage), money(result.net), reasons || '—']);
   }
 }
@@ -561,8 +565,8 @@ function renderLedger(now) {
     (cached?.priorAt ? ' · Saved ' + stamp(cached.priorAt) : ' · Awaiting historical candles');
   const mark = q && fresh(q, now) && q.bid > 0;
   const family = strategyFamily(active);
-  el('title').textContent = family === 'sweep' ? 'Failed Breakout' : family === 'ema' ? '5-minute 20 EMA' : strategy.name;
-  el('versions').hidden = !['sweep', 'ema'].includes(family);
+  el('title').textContent = family === 'sweep' ? 'Failed Breakout' : family === 'ema' ? '5-minute 20 EMA' : family === 'opening' ? 'Opening Range Breakout' : strategy.name;
+  el('versions').hidden = !['sweep', 'ema', 'opening'].includes(family);
   el('version1').setAttribute('aria-pressed', String(active === family));
   el('version2').setAttribute('aria-pressed', String(active !== family));
   el('version1').onclick = () => selectView(family);
@@ -571,8 +575,7 @@ function renderLedger(now) {
     [strategyDisplay(active), el('rule').textContent, el('signal').textContent, el('total').textContent,
       ...(isV2(active) ? [el('sessionLevels').textContent] : [])].join('\n'));
   el('rule').textContent = strategy.rule;
-  el('prototypeControl').hidden = !isPrototype(active);
-  el('prototypeArm').checked = prototypeArmed.has(active);
+  el('strategyArm').checked = strategyEnabled[active];
   el('signal').textContent = signalText(active, now);
   el('exit').disabled = !p || !canExit(p, q, now);
   el('position').textContent = p ? label(p) + ' · ' + lotQuantity(p) + ' units · Entry ' + money(p.entry) +
@@ -786,6 +789,7 @@ function startIndexFeed(state) {
     const previous = state.previousSpot;
     const now = Date.now();
     scan(state, tick, now);
+    scanOpeningV2(state, now);
     scanSeller(state, tick, previous, now);
     scanV2(state, tick, previous, now);
     scanMomentum(state, tick, now);
@@ -839,9 +843,9 @@ el('exit').onclick = () => {
   render();
 };
 
-const strategyFamily = id => id === 'sweep-v2' ? 'sweep' : id === 'ema-v2' ? 'ema' : id;
+const strategyFamily = id => id === 'sweep-v2' ? 'sweep' : id === 'ema-v2' ? 'ema' : id === 'opening-v2' ? 'opening' : id;
 const strategyDisplay = id => id === 'sweep' ? 'Failed Breakout V1' :
-  id === 'ema' ? 'EMA20 V1' : strategies.find(x => x.id === id)?.name;
+  id === 'ema' ? 'EMA20 V1' : id === 'opening' ? 'Opening Range V1' : strategies.find(x => x.id === id)?.name;
 function selectView(id) {
   active = id;
   el('live').hidden = id !== 'live';
@@ -880,9 +884,17 @@ el('logLevel').onchange = renderDiagnostics;
 el('compareFrom').value = calendar.format(Date.now() - 6 * 86400000);
 el('compareThrough').value = calendar.format(Date.now());
 el('compareFrom').onchange = el('compareThrough').onchange = renderComparison;
-el('prototypeArm').onchange = () => {
-  if (el('prototypeArm').checked) prototypeArmed.add(active);
-  else prototypeArmed.delete(active);
+el('strategyArm').onchange = () => {
+  if (!ledgers[active]) return;
+  strategyEnabled[active] = el('strategyArm').checked;
+  if (run?.signals[active]) {
+    const signal = run.signals[active];
+    signal.candidate = null;
+    signal.pending = null;
+    signal.status = '';
+  }
+  save();
+  render();
 };
 function setMenu(visible) {
   el('sidebar').hidden = !visible;
@@ -909,7 +921,7 @@ function menuGroup(title, list) {
   el('menus').append(group);
 }
 menuGroup('Market', [{ id: 'market', name: 'Overview' }, { id: 'commentary', name: 'Commentary' }]);
-menuGroup('Paper strategies', strategies.filter(x => !isV2(x.id)));
+menuGroup('Paper strategies', strategies.filter(x => strategyFamily(x.id) === x.id));
 menuGroup('Research', [{ id: 'backtest', name: 'Backtest' }, { id: 'comparison', name: 'Comparison' }]);
 menuGroup('Account', [{ id: 'live', name: 'Live orders' }, { id: 'usage', name: 'API usage' }]);
 

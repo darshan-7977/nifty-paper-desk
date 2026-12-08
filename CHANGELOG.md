@@ -6,6 +6,12 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-08 · 15-minute Opening Range V2 and paper entry switches
+
+- Added Opening Range V2, using the completed 09:15–09:30 NIFTY candle to set its range and later completed 15-minute closes to confirm a break. The version has its own journal, replay selection, and comparison row. V1's existing five-minute confirmation remains available under its own version and is disabled for new entries by default.
+- Added a persistent per-ledger paper entry switch. Disabling entries preserves the journal and leaves open positions eligible for exit. The global paper switch and the separate live ticket are unaffected.
+- Verified incomplete and completed 15-minute confirmations, date/session boundaries, replay selection, default/persisted state, and the disabled-entry/open-exit paths with fixtures.
+
 ## 2026-12-08 · Flexible strike and OI explorer
 
 - Added expiry, strike window, side, and whole-chain search controls. Watch-only contracts remain visible even when no strike qualifies for paper execution.
