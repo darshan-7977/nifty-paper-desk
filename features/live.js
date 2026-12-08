@@ -53,7 +53,7 @@ el('liveForm').onsubmit = async event => {
       id: el('liveSecurity').value.trim(), price: Number(el('livePrice').value) });
     if (active !== 'live' || !el('liveArm').checked) return;
     livePreview = result;
-    el('liveReview').textContent = result.side + ' ' + result.quantity + ' × NIFTY ' + result.expiry + ' ' +
+    el('liveReview').textContent = result.side + ' ' + result.quantity + ' × NIFTY ' + displayDay(result.expiry) + ' ' +
       result.strike + ' ' + result.optionSide + ' · LIMIT ' + money(result.price) +
       ' · Premium value ' + money(result.grossPremium) + ' before costs · Review expires in 60 seconds';
     el('liveResult').textContent = '';

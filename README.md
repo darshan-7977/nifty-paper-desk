@@ -53,6 +53,8 @@ The browser shows the last update, expiry and next attempt in India time. The in
 
 ## Strategy rules
 
+The [strategy guides](docs/strategies/README.md) cover each available ledger version with worked long, short and blocked-entry examples. They also explain how the underlying signal becomes a paper fill and how to interpret a spot replay.
+
 ### Shared entry pipeline
 
 Completed one-minute NIFTY candles provide historical ranges. Five contiguous minutes form a completed five-minute candle. The 20 EMA is seeded with the average of 20 closes; the V2 volatility measure averages 14 five-minute true ranges. The app selects the nearest available expiry and fetches candles for each exact shortlisted option.

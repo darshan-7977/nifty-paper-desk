@@ -4,12 +4,13 @@ const el = id => document.getElementById(id);
 const fmt = (n, digits = 2) => n == null || !Number.isFinite(Number(n)) ? '—' :
   Number(n).toLocaleString('en-IN', { maximumFractionDigits: digits });
 const clock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kolkata', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  timeZone: 'Asia/Kolkata', hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
 });
 const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
-const stamp = ms => Number.isFinite(ms) ? calendar.format(ms) + ' ' + clock.format(ms) : '—';
+const displayDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split('-').reverse().join('-') : '—';
+const stamp = ms => Number.isFinite(ms) ? displayDay(calendar.format(ms)) + ' ' + clock.format(ms) : '—';
 const money = value => '₹' + fmt(value);
-const label = leg => leg.expiry + ' · ' + leg.strike + ' ' + leg.side;
+const label = leg => displayDay(leg.expiry) + ' · ' + leg.strike + ' ' + leg.side;
 const band = value => value ? fmt(value.low) + ' / ' + fmt(value.high) : '—';
 const key = 'nifty-paper-desk-v1';
 let saved;
@@ -39,6 +40,9 @@ let renderedPosition;
 const sellerEquity = ledger => sellerCapital + ledger.journal.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
 const monitoredLegs = state => [...state.legs, ...(state.seller?.legs || [])];
 const positionsFor = id => isV2(id) ? ledgers[id].positions || [] : [ledgers[id].position].filter(Boolean);
+const newestEntry = (a, b) => (b.at ?? 0) - (a.at ?? 0) || Number(a.id) - Number(b.id);
+const newestExit = (a, b) => (b.exitAt ?? 0) - (a.exitAt ?? 0) || newestEntry(a, b);
+const visiblePositions = id => [...positionsFor(id)].sort(newestEntry);
 const openPositions = () => strategies.flatMap(({ id }) => positionsFor(id));
 
 function uiLog(event) {
@@ -254,7 +258,7 @@ async function chainLoop(state) {
     state.chainAt = Date.now();
     state.legs = rankLegs(data, state.expiry);
     state.seller = sellerChain(data, state.expiry);
-    state.chainStatus = state.expiry + ' · ' + clock.format(state.chainAt);
+    state.chainStatus = displayDay(state.expiry) + ' · ' + clock.format(state.chainAt);
     if (!monitoredLegs(state).length && !openPositions().length) state.optionStatus = 'No strikes met the shortlist checks';
     const snapshot = readChainSnapshot(data, state.expiry, state.chainAt);
     if (snapshot) state.chainSnapshot = snapshot;
@@ -399,7 +403,7 @@ function renderComparison() {
   el('compareStatus').textContent = total ? (legacy ? legacy + ' earlier one-unit ' +
     (legacy === 1 ? 'trade is' : 'trades are') + ' included at original size.' : '') : 'No closed trades in this date range.';
   for (const [i, result] of summaries.entries()) {
-    const reasons = [...result.reasons].sort((a, b) => b[1] - a[1])
+    const reasons = [...result.reasons].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([name, count]) => name + ' ×' + count).join(' · ');
     row(rows, [i < 2 ? 'Failed Breakout' : i < 4 ? 'EMA20' : 'Opening Range', ids[i].endsWith('-v2') ? 'V2' : 'V1',
       result.count, money(result.brokerage), money(result.net), reasons || '—']);
@@ -546,12 +550,12 @@ function detailsButton(trade, strategy) {
 function renderLedger(now) {
   const strategy = strategies.find(x => x.id === active);
   const ledger = ledgers[active];
-  const positions = positionsFor(active);
+  const positions = visiblePositions(active);
   const select = el('positionSelect');
   const signature = active + ':' + positions.map(p => p.at + '-' + p.id).join(',');
   if (select.dataset.signature !== signature) {
     select.dataset.signature = signature;
-    select.replaceChildren(...positions.map((p, index) => new Option(label(p) + ' · ' + clock.format(p.at), index)));
+    select.replaceChildren(...positions.map((p, index) => new Option(label(p) + ' · Opened ' + stamp(p.at), index)));
     select.value = '0';
   }
   select.hidden = positions.length < 2;
@@ -603,7 +607,7 @@ function renderLedger(now) {
   el('journalDateStatus').textContent = error;
   const trades = error ? [] : ledger.journal.filter(trade => !dates.from ||
     (Number.isFinite(trade.exitAt) && calendar.format(trade.exitAt) >= dates.from &&
-     calendar.format(trade.exitAt) <= dates.through));
+     calendar.format(trade.exitAt) <= dates.through)).sort(newestExit);
   const capital = capitalSummary(positions, ledger.journal);
   el('capital').textContent = 'Cash in open trades ' + money(capital.current) +
     ' · Peak cash committed ' + money(capital.peak) + ' · Includes recorded entry brokerage';
@@ -633,14 +637,17 @@ function renderLedger(now) {
   journal.replaceChildren();
   for (const trade of trades) {
     const value = gross(trade, trade.exit);
-    row(journal, [stamp(trade.exitAt), label(trade), lotQuantity(trade), fmt(trade.entry), fmt(trade.exit),
+    const net = value - fees(trade);
+    const entry = row(journal, [stamp(trade.exitAt), label(trade), lotQuantity(trade), fmt(trade.entry), fmt(trade.exit),
       money(value), money(trade.brokerage || 0), ...(charges ? [trade.extraCosts ? money(trade.extraCosts) : '—'] : []),
-      money(value - fees(trade)), trade.reason]).insertCell().append(detailsButton(trade, strategy));
+      money(net), trade.reason]);
+    entry.cells[charges ? 8 : 7].className = net > 0 ? 'gain' : net < 0 ? 'loss' : '';
+    entry.insertCell().append(detailsButton(trade, strategy));
   }
 }
 
 function selectedPosition() {
-  return ledgers[active] ? positionsFor(active)[Number(el('positionSelect').value) || 0] : null;
+  return ledgers[active] ? visiblePositions(active)[Number(el('positionSelect').value) || 0] : null;
 }
 
 let lastSeenToken, tokenActionBusy = false;
@@ -690,13 +697,13 @@ async function usageLoop() {
 }
 function renderUsage() {
   const result = usageResult;
-  el('usageStatus').textContent = usageError || (result ? 'Today ' + result.day + ' · ' +
+  el('usageStatus').textContent = usageError || (result ? 'Today ' + displayDay(result.day) + ' · ' +
     result.lastSecond + ' REST calls in the last second · ' + result.throttled + ' throttled responses · Server started ' +
     stamp(result.started) : 'Loading local server counters');
   if (!result) return;
   renderDiagnostics();
   el('usageRows').replaceChildren();
-  for (const [name, data] of Object.entries(result.routes)) row(el('usageRows'), [name, data.calls, data.status ?? '—']);
+  for (const [name, data] of Object.entries(result.routes).sort(([a], [b]) => a.localeCompare(b))) row(el('usageRows'), [name, data.calls, data.status ?? '—']);
   const files = result.archive;
   el('usageFiles').textContent = files ? 'Recorded since startup · ' + fmt(files.ticks, 0) + ' ticks · ' +
     fmt(files.orders, 0) + ' order file writes' + (files.droppedTicks ? ' · ' + fmt(files.droppedTicks, 0) + ' unrecorded ticks' : '') +
@@ -711,7 +718,8 @@ function renderDiagnostics() {
   const minimum = ranks.indexOf(el('logLevel').value);
   const rows = el('logRows');
   rows.replaceChildren();
-  const filtered = (data?.recent || []).filter(x => ranks.indexOf(x.level) >= minimum).slice(0, 40);
+  const filtered = (data?.recent || []).filter(x => ranks.indexOf(x.level) >= minimum)
+    .sort((a, b) => b.at - a.at).slice(0, 40);
   for (const event of filtered) row(rows, [stamp(event.at), event.level, event.source,
     event.event + (event.code ? ' · ' + event.code : ''), event.status ?? '—', event.ms != null ? event.ms + ' ms' : '—']);
   el('logStatus').textContent = !data ? 'Diagnostics unavailable.' : data.unavailable ?
@@ -951,4 +959,3 @@ refreshAuthStatus();
 setInterval(syncOrders, 5000);
 syncOrders();
 render();
-

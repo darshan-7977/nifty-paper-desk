@@ -44,8 +44,8 @@ function refreshChainExpiryChoices(state) {
     chainView.snapshot = null;
     chainView.abort?.abort();
   }
-  control.replaceChildren(new Option('Desk expiry' + (state?.expiry ? ' · ' + state.expiry : ''), ''),
-    ...choices.map(expiry => new Option(expiry, expiry)));
+  control.replaceChildren(new Option('Desk expiry' + (state?.expiry ? ' · ' + displayDay(state.expiry) : ''), ''),
+    ...choices.map(expiry => new Option(displayDay(expiry), expiry)));
   control.value = chainView.expiry;
   control.disabled = !choices.length;
   el('chainRefresh').disabled = !chainView.expiry || !state;
@@ -62,7 +62,7 @@ async function loadResearchChain() {
   if (!state || !expiry || expiry === state.expiry) { renderChainExplorer(Date.now()); return; }
   const abort = new AbortController();
   chainView.abort = abort;
-  chainView.status = 'Loading ' + expiry + '…';
+  chainView.status = 'Loading ' + displayDay(expiry) + '…';
   renderChainExplorer(Date.now());
   try {
     const data = await post({ abort }, 'chain', { 'x-expiry': expiry });
@@ -124,7 +124,7 @@ function renderChainExplorer(now) {
         tracked ? 'Tracked for paper' : 'Watch only']);
     }
   }
-  el('chainSnapshotStatus').textContent = expires + ' expiry · Snapshot ' + stamp(snapshot.at) +
+  el('chainSnapshotStatus').textContent = displayDay(expires) + ' expiry · Snapshot ' + stamp(snapshot.at) +
     ' · Chain reference ' + fmt(snapshot.spot) + ' · ATM ' + fmt(snapshot.atm, 0) + ' · ' + count +
     (count === 1 ? ' contract' : ' contracts') + (stale ? ' · Last received snapshot' : automatic ? '' : ' · Research snapshot');
 }

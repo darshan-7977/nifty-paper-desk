@@ -188,7 +188,7 @@ el('backtestForm').onsubmit = async event => {
   const earliest = replayEarliest(today);
   const error = checkDates(from, through, today, maximumReplayDays);
   if (!selection || error || from < earliest) {
-    status.textContent = error || (!selection ? 'Choose a strategy version.' : 'Dhan history starts at most five calendar years back (' + earliest + ').');
+    status.textContent = error || (!selection ? 'Choose a strategy version.' : 'Dhan history starts at most five calendar years back (' + displayDay(earliest) + ').');
     return;
   }
   button.disabled = true;
@@ -206,7 +206,7 @@ el('backtestForm').onsubmit = async event => {
     const final = parseDay(through), fromMs = parseDay(from);
     for (let cursor = fromMs; cursor <= final; cursor += 30 * dayMs) {
       const to = isoDay(Math.min(cursor + 29 * dayMs, final));
-      status.textContent = 'Downloading candles through ' + to + '…';
+      status.textContent = 'Downloading candles through ' + displayDay(to) + '…';
       const data = await post({ abort }, 'backtest', { 'x-from': isoDay(cursor), 'x-through': to });
       for (const bar of candles(data, Date.now())) byTime.set(bar.t, bar);
     }
@@ -219,7 +219,8 @@ el('backtestForm').onsubmit = async event => {
       (result.trades.length > 500 ? 'Showing latest 500 trades · ' : '') + 'Run ' + runId;
     row(el('backtestTotals'), [selection.version, result.signals, result.trades.length,
       result.trades.filter(trade => trade.points > 0).length, fmt(result.points)]);
-    for (const trade of result.trades.slice(-500).reverse()) row(el('backtestRows'), [trade.side,
+    const newest = [...result.trades].sort((a, b) => b.exitAt - a.exitAt || b.entryAt - a.entryAt);
+    for (const trade of newest.slice(0, 500)) row(el('backtestRows'), [trade.side,
       stamp(trade.entryAt * 1000), stamp(trade.exitAt * 1000), fmt(trade.points), trade.setup, trade.reason]);
   } catch (cause) {
     let message = abort.signal.aborted ? 'Replay cancelled.' : cause.message || 'Historical data request failed.';

@@ -6,6 +6,14 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-09 · Strategy guides and light dashboard
+
+- Added individual Markdown guides for all 11 paper strategy versions. Each covers its signal, guardrails, worked bullish and bearish examples, and common rejection cases. The shared guide explains fills, brokerage, capital and replay limits.
+- Applied a light palette to the sidebar, market, journals, trade details, replay, diagnostics and live-order ticket. Used warm accents for live controls and signed green/red net P&L in the paper journal.
+- Standardized dates rendered by the dashboard as DD-MM-YYYY and times as HH:mm in market time. Native date pickers use browser locale. API dates, underlying timestamps, ledgers and archive formats retain their existing representation.
+- Displayed paper trades, open positions, replay exits and diagnostics newest first. API routes sort by name. Preserved deliberate ranking for option candidates and numeric strike order in the explorer.
+- Checked all JavaScript syntax and ran browser-script fixtures for midnight date formatting, same-day filtering, journal ordering, position selection, expiry labels and diagnostics. Verified links and scenario tables in all 11 guides. No strategy or execution code changed.
+
 ## 2026-12-08 · 15-minute Opening Range V2 and paper entry switches
 
 - Added Opening Range V2, using the completed 09:15–09:30 NIFTY candle to set its range and later completed 15-minute closes to confirm a break. The version has its own journal, replay selection, and comparison row. V1's existing five-minute confirmation remains available under its own version and is disabled for new entries by default.
