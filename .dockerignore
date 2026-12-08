@@ -1,0 +1,11 @@
+.env
+.env.*
+.dhan-token.json*
+.git
+ticks
+orders
+logs
+live-orders
+desk-data
+*.7z
+node_modules

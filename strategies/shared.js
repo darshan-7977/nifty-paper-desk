@@ -76,64 +76,10 @@ function scan(state, tick, now) {
   const previous = state.previousSpot;
   state.previousSpot = tick.price;
   if (!ctx || previous == null || !ctx.last || now - ctx.last.t * 1000 > 125000) return;
-  const signals = state.signals;
-  const sweep = signals.sweep;
-  if (sweep.pending && now > sweep.pending.until) sweep.pending = null;
-  if (sweep.pending) {
-    const { side, level, source } = sweep.pending;
-    if (side === 'CE' ? tick.price >= level + 2 : tick.price <= level - 2) {
-      setCandidate(sweep, side, level, 'Swept and reclaimed ' + source, now, now);
-      sweep.pending = null;
-    }
-  } else {
-    for (const [range, name] of [[ctx.prior, 'prior-session'], [ctx.recent, 'recent three-minute']]) {
-      if (!range) continue;
-      if (previous > range.low - 2 && tick.price <= range.low - 2) {
-        sweep.pending = { side: 'CE', level: range.low, source: name + ' support', until: now + 45000 };
-        break;
-      }
-      if (previous < range.high + 2 && tick.price >= range.high + 2) {
-        sweep.pending = { side: 'PE', level: range.high, source: name + ' resistance', until: now + 45000 };
-        break;
-      }
-    }
-  }
-  const retest = signals.retest;
-  if (retest.pending && now > retest.pending.until) retest.pending = null;
-  if (ctx.prior) {
-    if (!retest.pending && previous <= ctx.prior.high + 4 && tick.price > ctx.prior.high + 4) {
-      retest.pending = { side: 'CE', level: ctx.prior.high, until: now + 300000 };
-    } else if (!retest.pending && previous >= ctx.prior.low - 4 && tick.price < ctx.prior.low - 4) {
-      retest.pending = { side: 'PE', level: ctx.prior.low, until: now + 300000 };
-    }
-    if (retest.pending) {
-      const p = retest.pending;
-      const distance = (tick.price - p.level) * (p.side === 'CE' ? 1 : -1);
-      if (distance < -3) retest.pending = null;
-      else if (Math.abs(distance) <= 3) p.touched = true;
-      else if (p.touched && distance >= 4) {
-        setCandidate(retest, p.side, p.level, 'Prior-session breakout held on retest', now, now);
-        retest.pending = null;
-      }
-    }
-  }
-  const bar = ctx.five;
-  if (!bar || now - (bar.t + 300) * 1000 > 65000) return;
-  if (ctx.opening && ctx.previousFive && minuteIST(bar.t) >= 570) {
-    const { high, low } = ctx.opening;
-    if (bar.c > high + 2 && ctx.previousFive.c <= high + 2) {
-      setCandidate(signals.opening, 'CE', high, 'Five-minute close above the opening range', now, bar.t);
-    } else if (bar.c < low - 2 && ctx.previousFive.c >= low - 2) {
-      setCandidate(signals.opening, 'PE', low, 'Five-minute close below the opening range', now, bar.t);
-    }
-  }
-  if (sessionKey(bar.t) !== sessionKey(now / 1000)) return;
-  const { ema, previousEma } = ctx;
-  if (ema > previousEma && bar.low <= previousEma && bar.c > ema && bar.c > bar.o) {
-    setCandidate(signals.ema, 'CE', round(ema), 'Bullish pullback reclaimed a rising 20 EMA', now, bar.t);
-  } else if (ema < previousEma && bar.high >= previousEma && bar.c < ema && bar.c < bar.o) {
-    setCandidate(signals.ema, 'PE', round(ema), 'Bearish pullback rejected a falling 20 EMA', now, bar.t);
-  }
+  scanSweep(state, tick, now, ctx, previous);
+  scanRetest(state, tick, now, ctx, previous);
+  scanOpening(state, now, ctx);
+  scanEma(state, now, ctx);
 }
 
 function greekCheck(leg) {

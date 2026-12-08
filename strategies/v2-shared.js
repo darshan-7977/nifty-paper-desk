@@ -47,44 +47,8 @@ function scanV2(state, tick, previous, now) {
   const ctx = state.v2, levels = state.sessionLevels;
   if (!ctx?.last || now - ctx.last.t * 1000 > 125000 ||
       levels?.day !== sessionKey(now / 1000) || previous == null) return;
-  const sweep = state.signals[v2Ids[0]], ema = state.signals[v2Ids[1]];
-  const threshold = Math.max(2, ctx.atr * 0.12);
-  if (sweep.pending && now > sweep.pending.until) sweep.pending = null;
-  const anchors = [
-    ['CE', levels.prior?.low, 'prior-session low'], ['PE', levels.prior?.high, 'prior-session high'],
-    ['CE', levels.opening?.low, 'opening range low'], ['PE', levels.opening?.high, 'opening range high'],
-    ['CE', levels.prior?.s1, 'pivot S1'], ['PE', levels.prior?.r1, 'pivot R1'],
-  ];
-  if (!sweep.pending) {
-    for (const [side, level, name] of anchors) {
-      if (!Number.isFinite(level)) continue;
-      const dir = side === 'CE' ? 1 : -1;
-      if ((previous - level) * dir > -threshold && (tick.price - level) * dir <= -threshold) {
-        sweep.pending = { side, level, name, at: tick.trade, until: now + 150000 };
-        break;
-      }
-    }
-  }
-  if (sweep.pending) {
-    const p = sweep.pending, dir = p.side === 'CE' ? 1 : -1;
-    if (ctx.last.t + 60 > p.at && (ctx.last.c - p.level) * dir >= threshold &&
-        (tick.price - p.level) * dir >= threshold) {
-      const key = p.side + ':' + p.level + ':' + ctx.last.t;
-      if (sweep.used !== key) {
-        setCandidate(sweep, p.side, p.level, 'Completed one-minute reclaim of ' + p.name, now, key);
-        Object.assign(sweep.candidate, { atr: ctx.atr, bar: { ...ctx.last } });
-      }
-      sweep.pending = null;
-    }
-  }
-  const b = ctx.five;
-  if (!b || sessionKey(b.t) !== levels.day || now - (b.t + 300) * 1000 > 65000) return;
-  const side = ctx.slope >= ctx.atr * 0.12 && b.low <= ctx.previousEma && b.c > ctx.ema && b.c > b.o ? 'CE' :
-    ctx.slope <= -ctx.atr * 0.12 && b.high >= ctx.previousEma && b.c < ctx.ema && b.c < b.o ? 'PE' : null;
-  if (side && ema.used !== b.t) {
-    setCandidate(ema, side, round(ctx.ema), 'Five-minute reclaim/rejection with sustained 20 EMA slope', now, b.t);
-    Object.assign(ema.candidate, { atr: ctx.atr, emaSlope: ctx.slope, bar: { ...b } });
-  }
+  scanSweepV2(state, tick, previous, now, ctx, levels);
+  scanEmaV2(state, now, ctx, levels);
 }
 
 function v2EntryBlock(id, ledger, setup, state, quote, now) {

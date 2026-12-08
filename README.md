@@ -1,6 +1,6 @@
 # NIFTY Paper Desk
 
-NIFTY Paper Desk is a local Windows application that reads DhanHQ market data and simulates buying NIFTY calls and puts. It shows why strategies are waiting, entering, or exiting, and records paper trades for comparison. The Dhan integration has only market-data routes. Fills, positions and capital are local simulations.
+NIFTY Paper Desk is a local Windows application that reads DhanHQ market data and simulates buying NIFTY calls and puts. It shows why strategies are waiting, entering, or exiting, and records paper trades for comparison. Paper fills, positions and capital are local simulations. The separate Live orders screen is locked by default and submits only manually confirmed tickets.
 
 - [Setup and workflow](#setup-and-workflow)
 - [Dashboard views](#dashboard-views)
@@ -130,10 +130,10 @@ The server checks packet type, segment, security ID and length before decoding f
 | [style.css](style.css) | Typography, dark palette, reusable panels and grids, controls and V1/V2 toggles, responsive breakpoints, table overflow, diagnostics and modal layout. |
 | [token-manager.js](token-manager.js) | Reads token timestamps, schedules expiry-based renewal or optional PIN/TOTP generation, updates in-memory credentials and saves the private token cache. |
 | [server.js](server.js) | HTTP/SSE entry point, configuration loading, loopback and static allowlist, upstream authentication, pacing, security-master caching, WebSocket decoding, file and diagnostics endpoints and shutdown. |
-| [strategy.js](strategy.js) | Candle normalization and aggregation, EMA and range context, baseline strategy registry and signals, common Greek and order-book checks, premium planning, exit conditions and P&L helpers. |
-| [seller.js](seller.js) | OI Seller Wall Break extension. Builds its PCR/OI context and high-delta shortlist, detects breaks, plans targets and stops, and evaluates exits. |
-| [v2.js](v2.js) | Registers both V2 ledgers. Calculates cached levels and volatility context, scans candidates, applies repeat-entry and position limits, plans cost-aware trades and validates completed-bar exits. |
-| [momentum.js](momentum.js) | Independent momentum signals, daily risk/cash limits, exact-premium planning and trailing exits. |
+| [strategies/shared.js](strategies/shared.js) | Candle normalization and aggregation, EMA and range context, baseline strategy registry and signals, common Greek and order-book checks, premium planning, exit conditions and P&L helpers. |
+| [strategies/oi-seller.js](strategies/oi-seller.js) | OI Seller Wall Break extension. Builds its PCR/OI context and high-delta shortlist, detects breaks, plans targets and stops, and evaluates exits. |
+| [strategies/v2-shared.js](strategies/v2-shared.js) | Registers both V2 ledgers. Calculates cached levels and volatility context, scans candidates, applies repeat-entry and position limits, plans cost-aware trades and validates completed-bar exits. |
+| [strategies/momentum.js](strategies/momentum.js) | Independent momentum signals, daily risk/cash limits, exact-premium planning and trailing exits. |
 | [market-notes.js](market-notes.js) | Market-commentary rules, premium VWAP approximation and capital calculations. |
 | [app.js](app.js) | Browser controller. Restores ledgers, manages feeds and polling, evaluates signals and fills on quotes, syncs order records, and renders views, dialogs, comparisons, diagnostics and clipboard actions. |
 | [archive.js](archive.js) | Node writer for hourly JSON Lines ticks and per-order JSON. Closed records cannot be overwritten by a stale open update. |
@@ -141,7 +141,9 @@ The server checks packet type, segment, security ID and length before decoding f
 | [CHANGELOG.md](CHANGELOG.md) | Detailed change record. |
 | [AGENTS.md](AGENTS.md) | Project guidance for future changes and the required changelog workflow. |
 
-**Browser load order:** The HTML defers `strategy.js`, `seller.js`, `v2.js`, `market-notes.js`, `momentum.js`, then `app.js`. The extension scripts register strategies before the browser creates ledgers and navigation. In a connected run, the controller keeps live state, current candles, option snapshots and candidate signals in memory. The browser ledger stores the persistent paper state.
+Individual paper scanners live in [strategies/](strategies/). The V1 baseline has separate Failed Breakout, Breakout Retest, Opening Range and EMA20 scanners. V2 has separate Failed Breakout and EMA20 scanners. Registry, market context and execution helpers are shared. Backtest rendering and live ticket controls are isolated in [features/](features/); server-side ticket validation is in [lib/live-orders.js](lib/live-orders.js).
+
+**Browser load order:** The shared strategy helpers load before the individual scanner scripts, including seller and momentum. The browser controller loads before feature-specific view scripts. Navigation selects a view. The paper ledger and engine remain independent from the live ticket.
 
 **HTML and CSS conventions:** Views use section IDs and the `hidden` attribute. Wide tables scroll in their own container. The native dialog keeps long trade evidence separate from the journal. Shared panel and control styles carry across views, with smaller-screen rules wrapping navigation and resizing card grids.
 
@@ -190,3 +192,27 @@ Check the affected views at available desktop and narrow widths after UI changes
 Clone this repository, install Node.js 22, and copy `.env.example` to `.env` beside `server.js`. Add the Dhan credentials locally and launch **Open Paper Desk.cmd**. For later updates, run `git pull --ff-only` from your clone and restart the desk.
 
 Credentials, token renewal caches, browser storage, ticks, orders and diagnostics are separate on each computer. Avoid running automatic renewal against the same token on both computers simultaneously. Dhan may invalidate the prior token when a desk renews it.
+
+
+## EMA replay and journal filters
+
+- Each strategy tab has independent **From / Through** filters, inclusive by local exit date. Both dates are required when filtering, must be real calendar dates, and cannot be in the future. **All dates** resets the filter. It changes the journal and realized P&L for the selected dates. Open positions, available cash and historical peak cash still reflect the full ledger.
+- **Backtest** compares EMA20 V1 and V2 spot signals over a maximum of 31 requested calendar days. Historical NIFTY one-minute candles include seven preceding days to warm up the EMA. The replay aggregates completed five-minute candles, enters at the next available contiguous five-minute open after a qualifying close, and uses approximate candle-based invalidation or the session cutoff. Results are directional NIFTY points. It does not replay option Greeks, premium stops and targets, executable bids, spreads, depth, brokerage, or paper-trade cost gates. A missing candle block can cause the study to skip an entry or close at its last observed candle.
+- The underlying study is useful for testing whether the entry signal moves in its intended direction. Compare the corresponding paper journal over the same dates before drawing conclusions about option P&L.
+
+## Live orders
+
+Live order placement defaults to off. To enable it later, locally set `DHAN_LIVE_TRADING=true` and restart. Use only the local loopback URL. Dhan's trading account access and source-IP requirements still apply. Opening the live screen disarms its ticket, and the server requires a fresh preview and the exact confirmation phrase before submitting. The ticket sends a single one-lot NIFTY intraday limit order. Sell checks require a matching broker long position and no pending sell. Check status through its correlation reference or the Dhan order book. The app does not automatically retry submissions or manage live stops or cancellations. Use Dhan to manage live positions and orders. A preview or returned order ID does not establish a fill.
+
+Submission attempts and sanitized outcomes are written below `live-orders/YYYY-MM-DD/`. A timeout can leave the outcome unknown. Check the broker order book before trying again. The real broker order path was tested with a fake broker only. [Official Dhan order SDK](https://github.com/dhan-oss/DhanHQ-py/blob/main/src/dhanhq/_order.py)
+
+## Docker Compose
+
+Install and start Docker Desktop or Docker Engine with Compose. In a clone, create your real `.env` beside `compose.yaml` from `.env.example`, and create a writable `desk-data` directory. Stop any native Paper Desk using port 8766, then run:
+
+```powershell
+New-Item -ItemType Directory -Force desk-data
+docker compose up --build -d
+```
+
+Open http://127.0.0.1:8766 in the same browser profile to keep using its journal. Compose publishes the port only on host loopback. The environment file is mounted read-only, and the image contains only app sources. Host `desk-data` stores diagnostics, tick files, paper and live order records, and the private token cache across container replacement. Run `docker compose logs -f` for process output. On Linux, ensure the bind-mounted directory is writable by the container's `node` user (UID 1000). The app's strategy engine still runs in the browser.

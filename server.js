@@ -2,9 +2,10 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createArchive } = require('./archive');
-const archive = createArchive(__dirname);
+const recordRoot = path.resolve(process.env.PAPER_DESK_DATA_DIR || __dirname);
+const archive = createArchive(recordRoot);
 const { diagnostics } = require('./diagnostics');
-const diag = diagnostics(__dirname);
+const diag = diagnostics(recordRoot);
 const uiEvents = new Map([
   ['connect', 'INFO'], ['disconnect', 'INFO'], ['history-unavailable', 'WARN'],
   ['option-chain-unavailable', 'WARN'], ['premium-history-unavailable', 'WARN'],
@@ -21,25 +22,36 @@ const client = process.env.DHAN_CLIENT_ID;
 const { tokenManager } = require('./token-manager');
 const liveStreams = new Set();
 const auth = tokenManager({
-  root: __dirname, client, seed: process.env.DHAN_ACCESS_TOKEN,
+  root: recordRoot, client, seed: process.env.DHAN_ACCESS_TOKEN,
   pin: process.env.DHAN_PIN, totpSecret: process.env.DHAN_TOTP_SECRET, log: diag.log,
   onRotate: () => { for (const reconnect of [...liveStreams]) reconnect(); },
 });
 
 const host = '127.0.0.1';
+const bind = process.env.PAPER_DESK_CONTAINER === '1' ? '0.0.0.0' : host;
 const port = 8766;
 const origin = 'http://' + host + ':' + port;
 const assets = {
   '/': ['index.html', 'text/html'],
   '/style.css': ['style.css', 'text/css'],
-  '/momentum.js': ['momentum.js', 'text/javascript'],
+  '/strategies/shared.js': ['strategies/shared.js', 'text/javascript'],
+  '/strategies/failed-breakout.js': ['strategies/failed-breakout.js', 'text/javascript'],
+  '/strategies/breakout-retest.js': ['strategies/breakout-retest.js', 'text/javascript'],
+  '/strategies/opening-range.js': ['strategies/opening-range.js', 'text/javascript'],
+  '/strategies/ema20.js': ['strategies/ema20.js', 'text/javascript'],
+  '/strategies/oi-seller.js': ['strategies/oi-seller.js', 'text/javascript'],
+  '/strategies/v2-shared.js': ['strategies/v2-shared.js', 'text/javascript'],
+  '/strategies/failed-breakout-v2.js': ['strategies/failed-breakout-v2.js', 'text/javascript'],
+  '/strategies/ema20-v2.js': ['strategies/ema20-v2.js', 'text/javascript'],
+  '/strategies/momentum.js': ['strategies/momentum.js', 'text/javascript'],
   '/market-notes.js': ['market-notes.js', 'text/javascript'],
-  '/v2.js': ['v2.js', 'text/javascript'],
-  '/seller.js': ['seller.js', 'text/javascript'],
-  '/strategy.js': ['strategy.js', 'text/javascript'],
+  '/lib/dates.js': ['lib/dates.js', 'text/javascript'],
+  '/features/replay.js': ['features/replay.js', 'text/javascript'],
+  '/features/live.js': ['features/live.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],
 };
 const routes = {
+  '/api/backtest': 'charts/intraday',
   '/api/history': 'charts/intraday',
   '/api/expiries': 'optionchain/expirylist',
   '/api/chain': 'optionchain',
@@ -54,6 +66,12 @@ const masterUrl = 'https://images.dhan.co/api-data/api-scrip-master-detailed.csv
 let lotCache;
 let pendingLots;
 const marketDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+
+const { parseDay, checkDates } = require('./lib/dates');
+const handleLive = require('./lib/live-orders').liveOrders({
+  enabled: process.env.DHAN_LIVE_TRADING === 'true', client, token: auth.current,
+  marketDay, loadLots, recordRoot, origin, json,
+});
 
 const started = Date.now();
 let usageDay;
@@ -239,6 +257,7 @@ function stream(req, res, rawIds) {
 const server = http.createServer(async (req, res) => {
   if (req.headers.host !== host + ':' + port) return json(res, 403, { message: 'Use the loopback address.' });
 
+  if (req.url.startsWith('/api/live/')) return handleLive(req, res);
   if (req.method === 'GET' && req.url === '/api/auth') return json(res, 200, auth.status());
   if (req.method === 'GET' && req.url === '/api/diagnostics') return json(res, 200, diag.snapshot());
   if (req.method === 'POST' && req.url === '/api/ui-event') {
@@ -305,6 +324,14 @@ const server = http.createServer(async (req, res) => {
       toDate: marketDay.format(new Date(now)) + ' 15:30:00',
     };
   }
+  if (req.url === '/api/backtest') {
+    const from = req.headers['x-from'], through = req.headers['x-through'];
+    const error = checkDates(from, through, marketDay.format(new Date()), 31);
+    if (error) return json(res, 400, { message: error });
+    const warmup = new Date(parseDay(from) - 7 * 86400000).toISOString().slice(0, 10);
+    payload = { securityId: '13', exchangeSegment: 'IDX_I', instrument: 'INDEX', interval: 1, oi: false,
+      fromDate: warmup + ' 09:15:00', toDate: through + ' 15:30:00' };
+  }
   if (req.url === '/api/chain') {
     const expiry = req.headers['x-expiry'];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry || '')) return json(res, 400, { message: 'Choose an expiry.' });
@@ -312,14 +339,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const name = { '/api/history': 'Historical candles', '/api/expiries': 'Expiry list', '/api/chain': 'Option chain' }[req.url];
+    const name = { '/api/backtest': 'Historical candles', '/api/history': 'Historical candles', '/api/expiries': 'Expiry list', '/api/chain': 'Option chain' }[req.url];
     const upstream = await countedFetch(name, 'https://api.dhan.co/v2/' + routes[req.url], {
       method: 'POST', redirect: 'error',
       headers: { 'client-id': client, 'access-token': auth.current(), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload), signal: AbortSignal.timeout(12000),
     });
     const body = await upstream.json().catch(() => null);
-    if (upstream.ok && req.url === '/api/history' && Array.isArray((body?.data || body)?.timestamp)) {
+    if (upstream.ok && ['/api/history', '/api/backtest'].includes(req.url) && Array.isArray((body?.data || body)?.timestamp)) {
       return json(res, 200, body.data || body);
     }
     if (!upstream.ok || body?.status !== 'success') {
@@ -344,7 +371,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-auth.load().then(() => server.listen(port, host, () => {
+auth.load().then(() => server.listen(port, bind, () => {
   auth.start();
   console.log('Open ' + origin);
   diag.log('INFO', 'Server', 'Paper desk started', { port });

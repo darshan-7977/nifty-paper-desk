@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NIFTY Paper Desk</title><link rel="stylesheet" href="style.css"><script src="strategy.js" defer></script><script src="seller.js" defer></script><script src="v2.js" defer></script><script src="market-notes.js" defer></script><script src="momentum.js" defer></script><script src="app.js" defer></script>
+<title>NIFTY Paper Desk</title><link rel="stylesheet" href="style.css"><script src="strategies/shared.js" defer></script><script src="strategies/failed-breakout.js" defer></script><script src="strategies/breakout-retest.js" defer></script><script src="strategies/opening-range.js" defer></script><script src="strategies/ema20.js" defer></script><script src="strategies/oi-seller.js" defer></script><script src="strategies/v2-shared.js" defer></script><script src="strategies/failed-breakout-v2.js" defer></script><script src="strategies/ema20-v2.js" defer></script><script src="strategies/momentum.js" defer></script><script src="market-notes.js" defer></script><script src="lib/dates.js" defer></script><script src="app.js" defer></script><script src="features/replay.js" defer></script><script src="features/live.js" defer></script>
 <main><header class="page-header"><div><small>DHANHQ · PAPER TRADING</small><h1>NIFTY Paper Desk</h1></div><span id="recording" class="muted" role="status">Paper files syncing</span></header>
 <div class="panel bar"><div class="controls"><button id="connect">Connect data</button><button id="stop" disabled>Disconnect</button><label class="toggle"><input type="checkbox" id="arm" disabled> Auto paper entries</label></div><span id="feed" role="status">Disconnected</span></div>
 <div id="authStatus" class="auth-status" role="status">Checking Dhan token status</div>
@@ -50,10 +50,41 @@
 <select id="positionSelect" aria-label="Paper position to close" hidden></select><button id="exit" class="small-button" disabled>Close at live bid</button></div></div>
 <p id="capital" class="capital"></p><p id="position"></p><div id="openDetails"></div></section>
 <section class="ledger-block"><div class="bar"><h3>Trade journal</h3><p id="total"></p></div>
-<p id="journalEmpty" class="muted" hidden>No closed trades yet.</p>
+<div class="controls journal-filters"><label>From<input type="date" id="journalFrom"></label>
+<label>Through<input type="date" id="journalThrough"></label><button type="button" class="small-button" id="journalReset">All dates</button></div>
+<p id="journalDateStatus" role="status"></p><p id="journalEmpty" class="muted" hidden>No closed trades yet.</p>
 <div id="journalScroll" class="scroll" tabindex="0" role="region" aria-label="Strategy trade journal">
 <table class="journal-table"><thead><tr><th>Exit time</th><th>Contract</th><th>Qty</th><th>Entry ask</th><th>Exit bid</th><th>Gross</th><th>Brokerage</th><th id="chargesHead" hidden>Est. charges</th><th>Net</th><th>Exit reason</th><th>Details</th></tr></thead><tbody id="journal"></tbody></table></div>
 </section></section>
+<section id="backtest" class="panel" hidden>
+<h2>EMA20 historical replay</h2>
+<p class="muted">Spot-candle study of the V1 and V2 entry signals. Entries use the next five-minute open and exits use bar-close invalidation or the session cutoff. Results are directional NIFTY points. The replay excludes premium fills, Greeks, depth, spread and costs.</p>
+<form id="backtestForm" class="controls">
+<label>From<input type="date" id="backtestFrom" required></label>
+<label>Through<input type="date" id="backtestThrough" required></label>
+<button id="runBacktest" type="submit">Run replay</button></form>
+<p id="backtestStatus" role="status"></p>
+<div class="scroll"><table><thead><tr><th>Version</th><th>Signals</th><th>Trades</th><th>Winners</th><th>Net points</th><th>Skipped</th></tr></thead><tbody id="backtestTotals"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Version</th><th>Direction</th><th>Entry</th><th>Exit</th><th>Points</th><th>Reason</th></tr></thead><tbody id="backtestRows"></tbody></table></div>
+</section>
+<section id="live" class="panel live-desk" hidden>
+<div class="bar"><h2>Live orders</h2><strong id="liveState" role="status">Server locked</strong></div>
+<p class="live-warning">Orders on this screen reach Dhan when live trading is enabled and a ticket is confirmed. Paper strategies never submit orders here.</p>
+<p>Available when <code>DHAN_LIVE_TRADING=true</code> is configured and the server has restarted. Dhan must accept your source IP and credentials. Check orders and fills in Dhan.</p>
+<label class="toggle"><input id="liveArm" type="checkbox"> Arm manual live ticket</label>
+<form id="liveForm">
+<fieldset id="liveFields" disabled><legend>Manual one-lot limit ticket</legend><div class="controls">
+<label>Side<select id="liveSide"><option value="BUY">Buy to open</option><option value="SELL">Sell an intraday long lot</option></select></label>
+<label>NIFTY option security ID<input id="liveSecurity" inputmode="numeric" pattern="[0-9]{1,10}" required></label>
+<label>Limit price in ₹<input id="livePrice" type="number" min="0.05" step="0.05" required></label>
+<button type="submit">Review order</button></div></fieldset></form>
+<p id="liveReview" role="status"></p>
+<div class="controls"><label>Type PLACE LIVE ORDER after review<input id="liveConfirm" autocomplete="off"></label>
+<button id="liveSubmit" type="button" disabled>Send live order</button></div>
+<div class="controls live-lookup"><label>Order reference<input id="liveReference" autocomplete="off"></label>
+<button id="liveLookup" type="button">Check Dhan status</button></div>
+<p id="liveResult" role="status"></p>
+</section>
 <section id="commentary" class="panel" hidden>
 <div class="bar"><div><h2>Market Commentary</h2><p id="commentaryTime" class="muted"></p></div><button id="copyCommentary" class="small-button" type="button">Copy commentary</button></div>
 <div id="commentaryNotes" class="notes-grid"></div>

@@ -28,6 +28,7 @@ let usageResult, usageError, diagnosticsResult;
 const lastUiLog = new Map();
 let run;
 let active = 'market';
+const journalDates = new Map();
 let renderedJournal;
 let renderedLength;
 let renderedPosition;
@@ -568,14 +569,28 @@ function renderLedger(now) {
     el('openDetails').replaceChildren();
     if (p) el('openDetails').append(detailsButton(p, strategy));
   }
-  const trades = ledger.journal;
-  const capital = capitalSummary(positions, trades);
+  const dates = journalDates.get(active) || {};
+  const from = el('journalFrom'), through = el('journalThrough');
+  const today = calendar.format(now);
+  if (from.dataset.ledger !== active) {
+    from.dataset.ledger = active;
+    from.value = dates.from || '';
+    through.value = dates.through || '';
+  }
+  from.max = through.max = today;
+  const error = dates.from || dates.through ? checkDates(dates.from, dates.through, today) : '';
+  el('journalDateStatus').textContent = error;
+  const trades = error ? [] : ledger.journal.filter(trade => !dates.from ||
+    (Number.isFinite(trade.exitAt) && calendar.format(trade.exitAt) >= dates.from &&
+     calendar.format(trade.exitAt) <= dates.through));
+  const capital = capitalSummary(positions, ledger.journal);
   el('capital').textContent = 'Cash in open trades ' + money(capital.current) +
     ' · Peak cash committed ' + money(capital.peak) + ' · Includes recorded entry brokerage';
   const realized = trades.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
+  const allRealized = ledger.journal.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
   el('total').textContent = trades.length + ' closed · Net realized ' + money(realized) +
     (active === momentumId ? ' · Paper cash available ' +
-      money(momentumCapital + realized - capital.current) : '') +
+      money(momentumCapital + allRealized - capital.current) : '') +
     (active === sellerId ? ' · Available paper cash ' + money(sellerEquity(ledger) - (p ? p.entry * lotQuantity(p) + 20 : 0)) : '');
   if (active === sellerId && run?.seller) {
     const live = run.seller;
@@ -584,13 +599,15 @@ function renderLedger(now) {
     el('rule').textContent += ' PCR ' + fmt(live.pcr, 3) + ' · Put zones ' + walls(live.support) +
       ' · Call zones ' + walls(live.resistance) + ' · Shortlist ' + legs;
   }
-  if (renderedJournal === active && renderedLength === trades.length) return;
-  renderedJournal = active;
+  const journalKey = [active, dates.from, dates.through, error, ledger.journal.length].join('|');
+  if (renderedJournal === journalKey && renderedLength === trades.length) return;
+  renderedJournal = journalKey;
   renderedLength = trades.length;
   const journal = el('journal');
   const charges = trades.some(x => x.extraCosts > 0);
   el('chargesHead').hidden = !charges;
-  el('journalEmpty').hidden = trades.length > 0;
+  el('journalEmpty').hidden = Boolean(error) || trades.length > 0;
+  el('journalEmpty').textContent = dates.from ? 'No closed trades in this date range.' : 'No closed trades yet.';
   el('journalScroll').hidden = !trades.length;
   journal.replaceChildren();
   for (const trade of trades) {
@@ -728,6 +745,7 @@ function render() {
   if (active === 'market') renderMarket(now);
   else if (active === 'usage') renderUsage();
   else if (active === 'comparison') renderComparison();
+  else if (active === 'live' || active === 'backtest') return;
   else if (active === 'commentary') renderCommentary(now);
   else renderLedger(now);
 }
@@ -797,6 +815,10 @@ const strategyDisplay = id => id === 'sweep' ? 'Failed Breakout V1' :
   id === 'ema' ? 'EMA20 V1' : strategies.find(x => x.id === id)?.name;
 function selectView(id) {
   active = id;
+  el('live').hidden = id !== 'live';
+  el('backtest').hidden = id !== 'backtest';
+  if (id === 'live') openLive();
+  else el('liveArm').checked = false;
   const family = strategyFamily(id);
   if (family in versionByStrategy) versionByStrategy[family] = id;
   for (const button of el('menus').children) button.setAttribute('aria-pressed', String(button.dataset.view === family));
@@ -810,11 +832,25 @@ function selectView(id) {
 }
 
 el('positionSelect').onchange = render;
+el('journalFrom').onchange = el('journalThrough').onchange = () => {
+  if (!ledgers[active]) return;
+  journalDates.set(active, { from: el('journalFrom').value, through: el('journalThrough').value });
+  render();
+};
+el('journalReset').onclick = () => {
+  journalDates.delete(active);
+  el('journalFrom').dataset.ledger = '';
+  render();
+};
+el('backtestFrom').max = el('backtestThrough').max = calendar.format(Date.now());
+el('backtestFrom').value = calendar.format(Date.now() - 6 * 86400000);
+el('backtestThrough').value = calendar.format(Date.now());
 el('logLevel').onchange = renderDiagnostics;
 el('compareFrom').value = calendar.format(Date.now() - 6 * 86400000);
 el('compareThrough').value = calendar.format(Date.now());
 el('compareFrom').onchange = el('compareThrough').onchange = renderComparison;
 for (const item of [{ id: 'market', name: 'Market' }, ...strategies.filter(x => !isV2(x.id)),
+  { id: 'backtest', name: 'Backtest' }, { id: 'live', name: 'Live orders' },
   { id: 'comparison', name: 'Comparison' }, { id: 'usage', name: 'API usage' }, { id: 'commentary', name: 'Commentary' }]) {
   const button = document.createElement('button');
   button.textContent = item.id === 'sweep' ? 'Failed Breakout' : item.name;

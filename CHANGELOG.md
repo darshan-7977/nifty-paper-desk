@@ -6,6 +6,14 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-08 · EMA replay, dated journals, live ticket, and deployment
+
+- Added an EMA20 V1/V2 spot-candle replay tab and independent per-ledger date filters for closed trades and realized P&L.
+- Separated individual paper scanners into strategy files and isolated replay and live order UI modules. Existing paper ledger IDs, storage, and signals are preserved.
+- Added a distinct manually confirmed one-lot limit ticket, locked by default, with broker lookup and a local audit. Paper entries never reach the live routes.
+- Added Docker Compose with a read-only environment mount, loopback-only host port, and persistent host data folder.
+- Verified browser script syntax, historical replay and date validation with fixtures, parity of existing scanners, locked and confirmed live paths using a fake broker, and Compose configuration. No real order was placed. Docker image execution requires the Linux container engine.
+
 ## 2026-12-07 · GitHub distribution
 
 - Prepared the app and documentation for the shared GitHub repository. Added a placeholder environment example, ignored private credentials and generated session data, and documented installation and updates from another computer.

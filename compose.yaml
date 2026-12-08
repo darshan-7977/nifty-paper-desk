@@ -1,0 +1,23 @@
+services:
+  paper-desk:
+    build: .
+    init: true
+    restart: unless-stopped
+    read_only: true
+    ports:
+      - "127.0.0.1:8766:8766"
+    environment:
+      PAPER_DESK_CONTAINER: "1"
+      PAPER_DESK_DATA_DIR: /data
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./desk-data
+        target: /data
+        bind:
+          create_host_path: false

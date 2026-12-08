@@ -44,3 +44,11 @@ a{color:#92dfcd}
 .capital{padding:9px 12px;border-radius:8px;background:#101b29}.notes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}.notes-grid article{background:#101b29;border:1px solid #2a3b51;border-radius:10px;padding:12px}.notes-grid h3{font-size:15px;margin:0 0 5px}.notes-grid p{margin:0}#logRows td:nth-child(4){text-align:left;white-space:normal}
 
 .auth-status{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 2px;font-size:13px;color:#aabbd0}.auth-status strong{color:#dce9f8}
+
+.journal-filters,.live-lookup{margin:12px 0}.live-desk{background:#211815;border-color:#9b5736;color:#fff1e9}
+.live-desk .bar{border-bottom:1px solid #613c2b;padding-bottom:12px}.live-desk strong,.live-desk label{color:#ffceac}
+.live-desk fieldset{border:1px solid #6e4634;border-radius:8px;padding:12px;margin-bottom:12px}
+.live-desk input,.live-desk select{background:#271b17;border-color:#915d40}
+.live-desk button{background:#ffb17e;color:#30180c}.live-desk button#liveSubmit{background:#ff8b6b}
+.live-warning{color:#ffceac;border-left:3px solid #ff8b6b;padding:8px 12px;background:#35231b}
+#backtest .scroll{margin-top:12px}#journalDateStatus:empty{display:none}
