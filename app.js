@@ -237,11 +237,17 @@ async function post(state, name, headers = {}) {
 
 async function chainLoop(state) {
   try {
-    if (!state.expiry || state.expiry < calendar.format(Date.now())) {
+    const now = Date.now(), today = calendar.format(now);
+    if (state.expiryListDay !== today || now - (state.expiryListAt || 0) >= 900000 ||
+        !nextDeskExpiry(state.expiries || [], now)) {
       const dates = await post(state, 'expiries');
-      state.expiry = dates.filter(x => x >= calendar.format(Date.now())).sort()[0];
-      if (!state.expiry) throw new Error('No current NIFTY expiry');
+      if (run !== state) return;
+      state.expiries = [...new Set(dates.filter(date => parseDay(date) != null && date >= today))].sort();
+      state.expiryListDay = today;
+      state.expiryListAt = now;
     }
+    state.expiry = nextDeskExpiry(state.expiries, Date.now());
+    if (!state.expiry) throw new Error('No unexpired NIFTY option series returned by Dhan');
     const data = await post(state, 'chain', { 'x-expiry': state.expiry });
     if (run !== state) return;
     state.chainAt = Date.now();
@@ -249,10 +255,8 @@ async function chainLoop(state) {
     state.seller = sellerChain(data, state.expiry);
     state.chainStatus = state.expiry + ' · ' + clock.format(state.chainAt);
     if (!monitoredLegs(state).length && !openPositions().length) state.optionStatus = 'No strikes met the shortlist checks';
-    const nearby = Object.entries(data.oc || {}).filter(([strike]) => Math.abs(Number(strike) - data.last_price) <= 250);
-    const wall = (side, direction) => nearby.filter(([strike]) => (Number(strike) - data.last_price) * direction >= 0)
-      .sort((a, b) => (b[1]?.[side]?.oi || 0) - (a[1]?.[side]?.oi || 0))[0]?.[0];
-    state.walls = [wall('pe', -1), wall('ce', 1)];
+    const snapshot = readChainSnapshot(data, state.expiry, state.chainAt);
+    if (snapshot) state.chainSnapshot = snapshot;
     subscribe(state);
     if (!state.premiumTimer && !state.premiumBusy) premiumLoop(state);
   } catch (error) {
@@ -271,6 +275,8 @@ async function indexLoop(state) {
     state.context = indexContext(bars, now);
     state.burstContext = burstContext(fiveMinute(bars));
     state.timelineBars = bars;
+    const session = bars.filter(bar => sessionKey(bar.t) === sessionKey(now / 1000));
+    state.sessionRange = session.length ? { ...range(session), close: session.at(-1).c } : null;
     state.v2 = v2Context(bars, state.context);
     state.momentum = momentumContext(bars, now);
     state.commentaryBars = fiveMinute(bars.filter(bar => sessionKey(bar.t) === sessionKey(now / 1000)));
@@ -406,8 +412,9 @@ function renderMarket(now) {
   el('recent').textContent = band(ctx?.recent);
   el('opening').textContent = band(ctx?.opening);
   el('ema').textContent = fmt(ctx?.ema);
-  el('chain').textContent = run ? run.chainStatus + ' · ' + run.optionStatus : 'Waiting for option chain';
-  el('walls').textContent = run?.walls?.map(x => fmt(x, 0)).join(' / ') || '—';
+  el('chain').textContent = run ? run.chainStatus + ' · ' +
+    (run.legs.length ? run.optionStatus : 'No standard paper candidates passed the current rules') : 'Waiting for option chain';
+  renderChainExplorer(now);
   el('status').textContent = storageError ? 'Browser storage unavailable · auto entries disabled' : 'Paper only · ₹20 entry + ₹20 exit brokerage';
   el('signals').replaceChildren();
   for (const { id } of strategies) row(el('signals'), [strategyDisplay(id), signalText(id, now)]);
@@ -813,6 +820,9 @@ el('stop').onclick = () => {
   const state = run;
   run = null;
   state.abort.abort();
+  chainView.abort?.abort();
+  chainView.snapshot = null;
+  chainView.status = '';
   for (const timer of [state.indexTimer, state.chainTimer, state.premiumTimer]) clearTimeout(timer);
   state.indexFeed.close();
   state.optionFeed?.close();
@@ -921,6 +931,7 @@ el('tokenMode').onchange = () => changeTokenSetting(el('tokenMode').value);
 el('tokenUpdate').onclick = () => {
   if (window.confirm('Update the Dhan access token now? Other apps using the old token may disconnect.')) changeTokenSetting('update');
 };
+initChainExplorer();
 setInterval(render, 750);
 setInterval(usageLoop, 5000);
 setInterval(refreshAuthStatus, 15000);

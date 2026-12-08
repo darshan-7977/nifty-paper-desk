@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NIFTY Paper Desk</title><link rel="stylesheet" href="style.css"><script src="strategies/shared.js" defer></script><script src="strategies/failed-breakout.js" defer></script><script src="strategies/breakout-retest.js" defer></script><script src="strategies/opening-range.js" defer></script><script src="strategies/ema20.js" defer></script><script src="strategies/oi-seller.js" defer></script><script src="strategies/v2-shared.js" defer></script><script src="strategies/failed-breakout-v2.js" defer></script><script src="strategies/ema20-v2.js" defer></script><script src="strategies/momentum.js" defer></script><script src="strategies/expiry-burst.js" defer></script><script src="strategies/oi-wall.js" defer></script><script src="market-notes.js" defer></script><script src="lib/dates.js" defer></script><script src="app.js" defer></script><script src="features/replay-catalog.js" defer></script><script src="features/commentary-timeline.js" defer></script><script src="features/replay.js" defer></script><script src="features/live.js" defer></script>
+<title>NIFTY Paper Desk</title><link rel="stylesheet" href="style.css"><script src="strategies/shared.js" defer></script><script src="strategies/failed-breakout.js" defer></script><script src="strategies/breakout-retest.js" defer></script><script src="strategies/opening-range.js" defer></script><script src="strategies/ema20.js" defer></script><script src="strategies/oi-seller.js" defer></script><script src="strategies/v2-shared.js" defer></script><script src="strategies/failed-breakout-v2.js" defer></script><script src="strategies/ema20-v2.js" defer></script><script src="strategies/momentum.js" defer></script><script src="strategies/expiry-burst.js" defer></script><script src="strategies/oi-wall.js" defer></script><script src="market-notes.js" defer></script><script src="lib/dates.js" defer></script><script src="features/chain-explorer.js" defer></script><script src="app.js" defer></script><script src="features/replay-catalog.js" defer></script><script src="features/commentary-timeline.js" defer></script><script src="features/replay.js" defer></script><script src="features/live.js" defer></script>
 <div class="desk-layout"><aside id="sidebar" aria-label="Desk navigation">
 <nav id="menus" aria-label="Paper desk views"></nav></aside><main><header class="page-header">
 <div class="heading-stack"><button id="menuToggle" class="small-button" type="button" aria-controls="sidebar" aria-expanded="true">☰ Menu</button><div><small>DHANHQ · PAPER TRADING</small><h1>NIFTY Paper Desk</h1></div></div><span id="recording" class="muted" role="status">Paper files syncing</span></header>
@@ -16,12 +16,27 @@
 </div>
 <section class="panel"><h2>Strategy monitor</h2><p id="status"></p>
 <table class="monitor"><thead><tr><th>Strategy</th><th>Status</th></tr></thead><tbody id="signals"></tbody></table></section>
-<section class="panel signal"><h2>Strike shortlist</h2><p id="chain"></p><p>Nearby put / call OI concentrations <strong id="walls">—</strong></p>
+<section class="panel signal"><h2>Strike shortlist</h2>
+<div class="controls journal-filters">
+<label>Expiry<select id="chainExpiry" disabled><option value="">Desk expiry</option></select></label>
+<label>Strike window<select id="chainRange"><option value="5">ATM ±5 strikes</option><option value="10" selected>ATM ±10 strikes</option><option value="20">ATM ±20 strikes</option><option value="all">All strikes</option></select></label>
+<label>Side<select id="chainSide"><option value="">Calls and puts</option><option value="CE">Calls only</option><option value="PE">Puts only</option></select></label>
+<label>Find strike<input id="chainStrike" type="search" inputmode="numeric" placeholder="26000"></label>
+<button type="button" class="small-button" id="chainRefresh" disabled>Refresh research expiry</button>
+</div>
+<p id="chainSnapshotStatus" role="status"></p><p id="chainSessionInfo" class="muted"></p>
+<p>Put / call OI leaders in selected window <strong id="walls">—</strong></p>
+<p>Entire expiry put / call OI concentrations <strong id="allWalls">—</strong></p>
+<div class="scroll chain-scroll" tabindex="0" role="region" aria-label="Option chain snapshot"><table>
+<thead><tr><th>Strike</th><th>Side</th><th>Lot</th><th>Snapshot bid / ask</th><th>Delta</th><th>IV %</th><th>OI</th><th>Volume</th><th>Status</th></tr></thead>
+<tbody id="chainRows"></tbody></table></div>
+<p class="muted">OI ranks outstanding contracts for the selected expiry. Session highs and lows come from NIFTY prices. A strike search checks the entire selected expiry.</p>
+<details class="ledger-block"><summary>Paper execution shortlist · Live quotes and Greeks</summary><p id="chain"></p>
 <div class="scroll" tabindex="0" role="region" aria-label="Option shortlist"><table><thead>
 <tr><th>Contract</th><th>Lot</th><th>Live bid / ask</th><th>5-level bids / asks</th><th>Total buy / sell</th><th>Delta</th><th>Gamma</th><th>Theta</th><th>Vega</th><th>IV %</th><th>OI</th><th>Recent premium low / high</th><th>Latest premium candle</th></tr>
 </thead><tbody id="books"></tbody></table></div>
 <p>Strikes are ranked by delta near 0.55 in absolute value, quoted spread, and theta cost. IV, lot size, and live liquidity must pass before an entry.</p>
-</section>
+</details></section>
 <section class="panel signal"><h2>Historical NIFTY levels</h2><p id="levelStatus" class="muted">Connect data to load prior-session candles.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Historical pivot levels"><table class="levels-table">
 <thead><tr><th>S3</th><th>S2</th><th>S1</th><th>Pivot</th><th>R1</th><th>R2</th><th>R3</th></tr></thead><tbody id="levelRows"></tbody></table></div>

@@ -50,6 +50,7 @@ const assets = {
   '/strategies/oi-wall.js': ['strategies/oi-wall.js', 'text/javascript'],
   '/features/replay-catalog.js': ['features/replay-catalog.js', 'text/javascript'],
   '/features/commentary-timeline.js': ['features/commentary-timeline.js', 'text/javascript'],
+  '/features/chain-explorer.js': ['features/chain-explorer.js', 'text/javascript'],
   '/features/replay.js': ['features/replay.js', 'text/javascript'],
   '/features/live.js': ['features/live.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],

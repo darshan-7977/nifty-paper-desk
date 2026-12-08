@@ -6,6 +6,13 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-08 · Flexible strike and OI explorer
+
+- Added expiry, strike window, side, and whole-chain search controls. Watch-only contracts remain visible even when no strike qualifies for paper execution.
+- Split chain snapshot quotes and OI from streamed execution quotes. Added the chain reference spot, completed-session price range, and separate nearby and full-expiry OI leaders.
+- The desk rolls to the next available expiry after the expiry-day close. Research selection does not change strategy thresholds, subscriptions, ledgers or log formats.
+- Verified rollover, empty research results, whole-chain search, OI groups and browser script loading with fixtures.
+
 ## 2026-12-08 · Sidebar, commentary timeline, versioned backtests and prototypes
 
 - Added collapsible navigation and completed 5/10/15/30/60-minute, daily and weekly price-action commentary.

@@ -65,3 +65,4 @@ a{color:#92dfcd}
 .comment-timeline li{display:grid;grid-template-columns:minmax(145px,auto) 1fr;gap:12px;padding:10px;border-bottom:1px solid #2a3b51}
 .comment-timeline time{color:#91e4cf;font-variant-numeric:tabular-nums}
 @media(max-width:760px){.desk-layout{display:block}#sidebar{position:static;margin:12px 12px 0;max-height:60vh}.comment-timeline li{grid-template-columns:1fr;gap:3px}}
+.chain-scroll{max-height:400px}.chain-scroll thead th{position:sticky;top:0;background:#182637}#chainSessionInfo:empty{display:none}

@@ -229,3 +229,12 @@ Open http://127.0.0.1:8766 in the same browser profile to keep using its journal
 - **Expiry Burst** requires the selected expiry to match today, then a five-minute expansion candle with a directional close beyond the previous 30-minute range. **OI Wall Rejection** seeks a completed sweep and reclaim around qualifying put/call OI walls. It differs from existing OI Seller Wall Break, which seeks continuation through a zone. Both use the shared paper fill, premium, and exit checks. Each prototype is disarmed by default and requires its own checkbox plus the global paper switch. Existing strategy behavior and the live ticket remain unchanged. A separate checkbox only controls new prototype entries.
 
 In Docker, the new backtest records and token preference are written under the existing mounted `desk-data` folder.
+
+
+## Strike shortlist and OI snapshots
+
+Market shows two distinct views. The **Strike shortlist** explorer can browse the desk expiry or any listed research expiry, show five, ten or twenty listed strikes each side of ATM or the entire chain, filter calls or puts, and search an exact strike across the displayed expiry. Use **Refresh research expiry** to refresh a separately selected expiry. Snapshot bid/ask fields come from the chain response rather than streamed option packets. A watch-only row is not eligible just because it is visible.
+
+The expandable **Paper execution shortlist** continues to show the strategy-ranked contracts, live bids/asks, Greeks and premium candles. The active desk expiry rolls to the next listed expiry after 15:30 on expiry day. Research selection does not change orders, strategy thresholds or market subscriptions.
+
+The explorer displays the chain's reference spot and the high/low/last close from today's completed NIFTY candles separately. Nearby put and call OI concentrations are the largest positive OI on each respective side of the snapshot's spot within the selected strike window. Whole-expiry concentrations use every strike. OI is a contract count for that expiry and timestamp, not a record of where NIFTY traded earlier. Missing OI, quotes and lot sizes display as unavailable.
