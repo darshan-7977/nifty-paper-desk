@@ -118,6 +118,7 @@ Node binds to `127.0.0.1:8766` and serves only listed frontend assets. The brows
 | `GET /api/auth` | Supplies token lifecycle state and timestamps to the header. It is a local status query and sends no broker request. |
 | `GET /api/usage` | Returns local request counts, last-second data calls, rate-limit responses, socket counts, decoded packets and archive counters. |
 | `GET /api/diagnostics` | Returns recent structured diagnostic events from memory. |
+| `GET /api/archives` | Reads local closed paper orders, recent disk diagnostics and tick-file inventory. |
 | `POST /api/ui-event` | Records an allowlisted browser event supplied as `x-ui-event`; duplicate events are rate-limited. |
 | `POST /api/paper-orders` | Validates and archives paper-trade snapshots locally. No broker call is made. |
 
@@ -131,7 +132,7 @@ The server checks packet type, segment, security ID and length before decoding f
 | --- | --- |
 | [Open Paper Desk.cmd](<Open Paper Desk.cmd>) | Windows launcher. Sets the working directory and starts Node with browser opening enabled. |
 | [index.html](index.html) | Page shell, named view regions, connection controls, quote and journal tables, form labels, live status regions and native trade dialog. |
-| [style.css](style.css) | Typography, dark palette, reusable panels and grids, controls and V1/V2 toggles, responsive breakpoints, table overflow, diagnostics and modal layout. |
+| [style.css](style.css) | Typography, light palette, reusable panels and grids, controls and V1/V2 toggles, responsive breakpoints, table overflow, diagnostics and modal layout. |
 | [token-manager.js](token-manager.js) | Reads token timestamps, schedules expiry-based renewal or optional PIN/TOTP generation, updates in-memory credentials and saves the private token cache. |
 | [server.js](server.js) | HTTP/SSE entry point, configuration loading, loopback and static allowlist, upstream authentication, pacing, security-master caching, WebSocket decoding, file and diagnostics endpoints and shutdown. |
 | [strategies/shared.js](strategies/shared.js) | Candle normalization and aggregation, EMA and range context, baseline strategy registry and signals, common Greek and order-book checks, premium planning, exit conditions and P&L helpers. |
@@ -164,7 +165,9 @@ Individual paper scanners live in [strategies/](strategies/). The V1 baseline ha
 
 Levels are **DEBUG** for successful API request metadata, **INFO** for normal lifecycle activity, **WARN** for recoverable failures or throttling, and **ERROR** for server/network or browser failure events. The UI filter changes display only. On-disk logging includes all emitted levels.
 
-The browser journal supplies the UI and comparisons. Disk files are a separate archive. Clearing browser storage does not restore it from JSON automatically. Generated folders have no automatic retention policy. A forced process stop or disk issue can lose buffered ticks. Check recording counters during the test.
+The trade journals and comparison include closed order files from the server archive, deduplicated against browser records by strategy, entry timestamp and contract ID. The archive view is read-only. Browser positions, simulated cash, auto-entry limits and exits still use the local browser ledger. Clearing browser storage leaves archived closed trades visible when the server can read the files.
+
+Copy the dated folders into the running server data directory, preserving the orders, logs and ticks subfolders. For a direct Node launch the default is the project folder. For Docker Compose it is host **desk-data**. An explicit **PAPER_DESK_DATA_DIR** in the launch environment takes precedence. Open **API usage → Reload archives** to refresh after copying files. Diagnostics combines recent disk and in-memory events and can show older recorded dates via the diagnostics date selector. The tick inventory shows file counts and dates. Market charts and backtests continue to fetch candles from Dhan. Generated folders have no automatic retention policy. A forced process stop or disk issue can lose buffered ticks. Check recording counters during the test.
 
 ## Troubleshooting and development
 

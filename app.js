@@ -26,6 +26,52 @@ let archiveBusy = false;
 let archiveRetry;
 const versionByStrategy = { sweep: 'sweep', ema: 'ema', opening: 'opening-v2' };
 let usageResult, usageError, diagnosticsResult;
+let archivedOrders = new Map(), archivedLogs = [], archiveRevision = 0, archiveLogDay = '';
+const orderKey = trade => trade.at + ':' + trade.id;
+
+function displayJournal(id) {
+  const rows = new Map(archivedOrders.get(id));
+  for (const trade of ledgers[id].journal) rows.set(orderKey(trade), trade);
+  return [...rows.values()];
+}
+
+async function loadArchives() {
+  const button = el('reloadArchives');
+  const status = el('archiveSummary');
+  const logDate = el('archiveLogDate');
+  const selected = logDate.value;
+  button.disabled = logDate.disabled = true;
+  try {
+    const query = selected ? '?logDay=' + encodeURIComponent(selected) : '';
+    const response = await fetch('/api/archives' + query, { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Archive request failed.');
+    const byStrategy = new Map();
+    for (const { strategy, trade } of data.orders) {
+      if (!byStrategy.has(strategy)) byStrategy.set(strategy, new Map());
+      byStrategy.get(strategy).set(orderKey(trade), trade);
+    }
+    archivedOrders = byStrategy;
+    archivedLogs = data.logs;
+    archiveLogDay = selected;
+    logDate.replaceChildren(new Option('Recent across dates', ''),
+      ...data.logDays.map(day => new Option(displayDay(day), day)));
+    logDate.value = selected;
+    archiveRevision++;
+    const days = data.tickDays;
+    const range = days.length ? ' (' + displayDay(days.at(-1)) +
+      (days.length > 1 ? ' to ' + displayDay(days[0]) : '') + ')' : '';
+    status.textContent = 'Archive: ' + data.orders.length + ' closed trades, ' + data.logs.length +
+      ' recent log events, ' + data.tickFiles + ' tick files' + range +
+      (data.open ? '. Archived open snapshots kept inactive: ' + data.open : '') +
+      (data.invalid ? '. Unreadable order records skipped: ' + data.invalid : '');
+  } catch (error) {
+    status.textContent = 'Archive unavailable: ' + error.message;
+  } finally {
+    button.disabled = logDate.disabled = false;
+    render();
+  }
+}
 const lastUiLog = new Map();
 let run;
 let active = 'market';
@@ -388,7 +434,7 @@ let compareSignature;
 function renderComparison() {
   const from = el('compareFrom').value, through = el('compareThrough').value;
   const ids = ['sweep', 'sweep-v2', 'ema', 'ema-v2', 'opening', 'opening-v2'];
-  const signature = [from, through, ...ids.map(id => ledgers[id].journal.length)].join('|');
+  const signature = [archiveRevision, from, through, ...ids.map(id => ledgers[id].journal.length)].join('|');
   if (signature === compareSignature) return;
   compareSignature = signature;
   const rows = el('compareRows');
@@ -397,7 +443,7 @@ function renderComparison() {
     el('compareStatus').textContent = 'Choose a valid date range.';
     return;
   }
-  const summaries = ids.map(id => compareMetrics(ledgers[id].journal, from, through));
+  const summaries = ids.map(id => compareMetrics(displayJournal(id), from, through));
   const legacy = summaries.reduce((sum, result) => sum + result.legacy, 0);
   const total = summaries.reduce((sum, result) => sum + result.count, 0);
   el('compareStatus').textContent = total ? (legacy ? legacy + ' earlier one-unit ' +
@@ -605,12 +651,12 @@ function renderLedger(now) {
   from.max = through.max = today;
   const error = dates.from || dates.through ? checkDates(dates.from, dates.through, today) : '';
   el('journalDateStatus').textContent = error;
-  const trades = error ? [] : ledger.journal.filter(trade => !dates.from ||
+  const trades = error ? [] : displayJournal(active).filter(trade => !dates.from ||
     (Number.isFinite(trade.exitAt) && calendar.format(trade.exitAt) >= dates.from &&
      calendar.format(trade.exitAt) <= dates.through)).sort(newestExit);
   const capital = capitalSummary(positions, ledger.journal);
   el('capital').textContent = 'Cash in open trades ' + money(capital.current) +
-    ' · Peak cash committed ' + money(capital.peak) + ' · Includes recorded entry brokerage';
+    ' · Peak cash committed ' + money(capital.peak) + ' · Browser ledger only. Includes recorded entry brokerage';
   const realized = trades.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
   const allRealized = ledger.journal.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
   el('total').textContent = trades.length + ' closed · Net realized ' + money(realized) +
@@ -624,7 +670,7 @@ function renderLedger(now) {
     el('rule').textContent += ' PCR ' + fmt(live.pcr, 3) + ' · Put zones ' + walls(live.support) +
       ' · Call zones ' + walls(live.resistance) + ' · Shortlist ' + legs;
   }
-  const journalKey = [active, dates.from, dates.through, error, ledger.journal.length].join('|');
+  const journalKey = [active, archiveRevision, dates.from, dates.through, error, ledger.journal.length].join('|');
   if (renderedJournal === journalKey && renderedLength === trades.length) return;
   renderedJournal = journalKey;
   renderedLength = trades.length;
@@ -700,8 +746,8 @@ function renderUsage() {
   el('usageStatus').textContent = usageError || (result ? 'Today ' + displayDay(result.day) + ' · ' +
     result.lastSecond + ' REST calls in the last second · ' + result.throttled + ' throttled responses · Server started ' +
     stamp(result.started) : 'Loading local server counters');
-  if (!result) return;
   renderDiagnostics();
+  if (!result) return;
   el('usageRows').replaceChildren();
   for (const [name, data] of Object.entries(result.routes).sort(([a], [b]) => a.localeCompare(b))) row(el('usageRows'), [name, data.calls, data.status ?? '—']);
   const files = result.archive;
@@ -718,11 +764,13 @@ function renderDiagnostics() {
   const minimum = ranks.indexOf(el('logLevel').value);
   const rows = el('logRows');
   rows.replaceChildren();
-  const filtered = (data?.recent || []).filter(x => ranks.indexOf(x.level) >= minimum)
+  const unique = new Map([...archivedLogs, ...(data?.recent || [])].map(event => [JSON.stringify(event), event]));
+  const filtered = [...unique.values()].filter(x => ranks.indexOf(x.level) >= minimum &&
+    (!archiveLogDay || (Number.isFinite(x.at) && calendar.format(x.at) === archiveLogDay)))
     .sort((a, b) => b.at - a.at).slice(0, 40);
   for (const event of filtered) row(rows, [stamp(event.at), event.level, event.source,
     event.event + (event.code ? ' · ' + event.code : ''), event.status ?? '—', event.ms != null ? event.ms + ' ms' : '—']);
-  el('logStatus').textContent = !data ? 'Diagnostics unavailable.' : data.unavailable ?
+  el('logStatus').textContent = !data && !archivedLogs.length ? 'Diagnostics unavailable.' : data?.unavailable ?
     'File logging unavailable. Showing in-memory events.' : filtered.length ?
       'Showing up to 40 recent events at this level or higher.' : 'No events at this level.';
 }
@@ -952,6 +1000,8 @@ el('tokenUpdate').onclick = () => {
   if (window.confirm('Update the Dhan access token now? Other apps using the old token may disconnect.')) changeTokenSetting('update');
 };
 initChainExplorer();
+el('reloadArchives').onclick = el('archiveLogDate').onchange = loadArchives;
+loadArchives();
 setInterval(render, 750);
 setInterval(usageLoop, 5000);
 setInterval(refreshAuthStatus, 15000);

@@ -6,6 +6,12 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-09 · Show copied office records
+
+- Added read-only archive loading so closed paper trades copied from another machine appear in the strategy journals and comparison. Browser records take precedence on duplicates. Archived open snapshots stay inactive.
+- Added archive reload, tick file count/date range and date-selectable disk diagnostics to API usage. Direct Node and Docker Compose continue using their existing data roots and file formats.
+- Checked JavaScript syntax and tested archive reading against the copied order, log and tick files. Browser fixtures covered duplicate keys, journal visibility and isolated execution state.
+
 ## 2026-12-09 · Strategy guides and light dashboard
 
 - Added individual Markdown guides for all 11 paper strategy versions. Each covers its signal, guardrails, worked bullish and bearish examples, and common rejection cases. The shared guide explains fills, brokerage, capital and replay limits.

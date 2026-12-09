@@ -286,6 +286,15 @@ const server = http.createServer(async (req, res) => {
     }
     return json(res, 200, { saved: true });
   }
+  if (req.method === 'GET' && (req.url === '/api/archives' || req.url.startsWith('/api/archives?'))) {
+    const logDay = new URL(req.url, origin).searchParams.get('logDay');
+    if (logDay !== null && parseDay(logDay) == null) return json(res, 400, { message: 'Invalid archive log date.' });
+    try { return json(res, 200, await archive.read(logDay)); }
+    catch {
+      diag.log('WARN', 'Archive', 'Local archive read failed');
+      return json(res, 500, { message: 'Could not read local archives. Check data folder permissions.' });
+    }
+  }
   if (req.method === 'GET' && req.url === '/api/usage') {
     rollUsage();
     return json(res, 200, { day: usageDay, started, routes: routeStats, throttled,

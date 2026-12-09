@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { readRecords } = require('./lib/archive-reader');
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
 const hour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' });
 const strategies = new Set(['sweep', 'retest', 'opening', 'ema', 'oi-seller', 'sweep-v2', 'ema-v2', 'momentum', 'expiry-burst', 'oi-wall', 'opening-v2']);
@@ -83,7 +84,7 @@ function createArchive(root) {
 
   const interval = setInterval(flush, 1000);
   interval.unref();
-  return { status, tick, putOrders, async close() {
+  return { status, tick, putOrders, read: logDay => readRecords(root, names, logDay), async close() {
     closing = true;
     clearInterval(interval);
     await flush();

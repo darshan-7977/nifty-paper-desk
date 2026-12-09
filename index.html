@@ -49,6 +49,8 @@
 <table class="compare-table"><thead><tr><th>Strategy</th><th>Version</th><th>Trades</th><th>Brokerage</th><th>Net P&amp;L</th><th>Exit reasons</th></tr></thead>
 <tbody id="compareRows"></tbody></table></div></section>
 <section id="usage" class="panel" hidden><h2>Dhan API usage</h2>
+<div class="controls"><button id="reloadArchives" class="small-button" type="button">Reload archives</button><span id="archiveSummary" role="status">Checking local archives</span></div>
+<div class="controls"><label>Diagnostics date<select id="archiveLogDate"><option value="">Recent across dates</option></select></label></div>
 <p id="usageStatus" role="status">Loading local server counters</p><div class="scroll"><table>
 <thead><tr><th>Endpoint</th><th>Calls today</th><th>Last status</th></tr></thead><tbody id="usageRows"></tbody></table></div>
 <p id="usageWs"></p>
@@ -70,7 +72,7 @@
 <section class="ledger-block"><div class="bar"><h3>Trade journal</h3><p id="total"></p></div>
 <div class="controls journal-filters"><label>From<input type="date" id="journalFrom"></label>
 <label>Through<input type="date" id="journalThrough"></label><button type="button" class="small-button" id="journalReset">All dates</button></div>
-<p id="journalDateStatus" role="status"></p><p id="journalEmpty" class="muted" hidden>No closed trades yet.</p>
+<p class="muted">Closed trades from this browser and the local order archive.</p><p id="journalDateStatus" role="status"></p><p id="journalEmpty" class="muted" hidden>No closed trades yet.</p>
 <div id="journalScroll" class="scroll" tabindex="0" role="region" aria-label="Strategy trade journal">
 <table class="journal-table"><thead><tr><th>Exit time</th><th>Contract</th><th>Qty</th><th>Entry ask</th><th>Exit bid</th><th>Gross</th><th>Brokerage</th><th id="chargesHead" hidden>Est. charges</th><th>Net</th><th>Exit reason</th><th>Details</th></tr></thead><tbody id="journal"></tbody></table></div>
 </section></section>
