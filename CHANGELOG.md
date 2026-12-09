@@ -6,6 +6,11 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-10 · Windows PowerShell launcher startup fix
+
+- Resolve the default private config path inside the script body so Windows PowerShell can find it when launched by the CMD files. Existing private configurations and VPS state are unchanged.
+- Verified first-run config creation, the existing-config menu and clean menu cancellation with Windows PowerShell.
+
 ## 2026-12-10 · Windows VPS operations launchers
 
 - Added a private fill-in SSH configuration and launchers for admin forwarding, monitoring, archive downloads, project updates, and stop/start. Added a separate confirmed removal launcher requiring a verified local backup before deletion.

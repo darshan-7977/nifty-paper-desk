@@ -2,10 +2,11 @@
 param(
     [ValidateSet('Menu','Shell','Admin','Monitor','Status','Download','Update','Stop','Start','Remove')]
     [string]$Action = 'Menu',
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'vps-config.psd1')
+    [string]$ConfigPath
 )
 
 $ErrorActionPreference = 'Stop'
+if (!$ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'vps-config.psd1' }
 if (!(Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'vps-config.example.psd1') -Destination $ConfigPath
     Write-Host "Fill in $ConfigPath, then run the launcher again."
@@ -139,8 +140,9 @@ if ($Action -eq 'Menu') {
 '@
     $actions = @{ '1'='Shell'; '2'='Admin'; '3'='Monitor'; '4'='Status'; '5'='Download';
                   '6'='Update'; '7'='Stop'; '8'='Start' }
-    $Action = $actions[(Read-Host 'Choose 1-8')]
-    if (!$Action) { return }
+    $selection = Read-Host 'Choose 1-8, or 0 to exit'
+    if (!$actions.ContainsKey($selection)) { return }
+    $Action = $actions[$selection]
 }
 
 switch ($Action) {
