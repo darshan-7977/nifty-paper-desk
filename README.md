@@ -223,6 +223,12 @@ Live order placement defaults to off. To enable it later, locally set `DHAN_LIVE
 
 Submission attempts and sanitized outcomes are written below `live-orders/YYYY-MM-DD/`. A timeout can leave the outcome unknown. Check the broker order book before trying again. The real broker order path was tested with a fake broker only. [Official Dhan order SDK](https://github.com/dhan-oss/DhanHQ-py/blob/main/src/dhanhq/_order.py)
 
+## Manual token replacement without restarting
+
+Open the loopback dashboard, select **Replace token**, paste a fresh Dhan Web access token and choose **Verify and save**. The desk verifies the token with a read-only Dhan expiry-list request, saves it privately in the data folder, switches token scheduling to Manual, and reconnects active feeds. The existing credential stays selected if Dhan rejects the replacement or the replacement cannot be saved. Set `DHAN_CLIENT_ID` in `.env` during setup. The submitted token updates the private server cache. It does not edit `.env` or enter browser storage.
+
+For VPS administration, use an SSH local port forward to `127.0.0.1:8766` and open that exact address in the browser. Keep the replacement endpoint off monitoring tunnels. The container must have write access to the bind-mounted `desk-data` directory so the saved credential survives recreation. The worker still runs in the browser in this release.
+
 ## Docker Compose
 
 Install and start Docker Desktop or Docker Engine with Compose. In a clone, create your real `.env` beside `compose.yaml` from `.env.example`, and create a writable `desk-data` directory. Stop any native Paper Desk using port 8766, then run:

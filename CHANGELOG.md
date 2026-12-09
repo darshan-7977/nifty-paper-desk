@@ -6,6 +6,12 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-09 · Manual token replacement
+
+- Added a loopback-only password form and replace endpoint for manually pasted Dhan Web tokens. The desk verifies the token against the expiry-list API, saves it to the private data folder and reconnects active feeds without restarting the process. Successful replacement selects manual scheduling.
+- Preserved existing tokens when validation or the cache write fails. Automatic renewal remains available as a separate control. No paper rules, archive formats or trading routes changed.
+- Checked JavaScript syntax and mocked token verification, credential rejection, rotation, failed persistence and restart recovery.
+
 ## 2026-12-09 · Wider premium stops and larger paper risk budgets
 
 - Added Risk plan 3. Each ledger starts at ₹25,000 and can deploy up to ₹50,000 as profits accumulate. Planned risk is capped at ₹2,000 per trade and ₹3,000 per session, including existing open risk.

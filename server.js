@@ -275,6 +275,24 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, auth.status());
     } catch { return json(res, 500, { message: 'Could not update token scheduling.' }); }
   }
+  if (req.method === 'POST' && req.url === '/api/auth/replace') {
+    if (req.headers.origin !== origin) return json(res, 403, { message: 'Open the loopback dashboard first.' });
+    if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+      return json(res, 415, { message: 'Send JSON.' });
+    }
+    let body = '';
+    let value;
+    try {
+      req.setEncoding('utf8');
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 8192) return json(res, 413, { message: 'Token request is too large.' });
+      }
+      value = JSON.parse(body);
+    } catch { return json(res, 400, { message: 'Invalid token request.' }); }
+    const { status, ...result } = await auth.replaceManual(value?.token);
+    return json(res, status, result);
+  }
   if (req.method === 'GET' && req.url === '/api/auth') return json(res, 200, auth.status());
   if (req.method === 'GET' && req.url === '/api/diagnostics') return json(res, 200, diag.snapshot());
   if (req.method === 'POST' && req.url === '/api/ui-event') {

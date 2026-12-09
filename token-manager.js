@@ -52,6 +52,7 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
   const signature = createHash('sha256').update(JSON.stringify([client, seed])).digest('hex');
   let token = seed, meta = claims(seed), lastUpdatedAt = meta.issued, lastAttemptAt, retryAt;
   let error, blocked = false, writePending = false, inFlight, interval, stopping = false;
+  let manualToken = false;
 
   async function load() {
     try { automatic = (await fs.readFile(modeFile, 'utf8')).trim() === 'auto'; }
@@ -60,7 +61,10 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
       const saved = JSON.parse(await fs.readFile(file, 'utf8'));
       if (saved.signature !== signature || typeof saved.token !== 'string') return;
       const stored = claims(saved.token);
-      if (stored.expiry > (meta.expiry || 0) && (!stored.dhanClientId || String(stored.dhanClientId) === client)) {
+      const preferredManual = saved.manual === true && stored.expiry > clock();
+      if ((preferredManual || stored.expiry > (meta.expiry || 0)) &&
+          (!stored.dhanClientId || String(stored.dhanClientId) === client)) {
+        manualToken = saved.manual === true;
         token = saved.token;
         meta = stored;
         lastUpdatedAt = Number.isFinite(saved.updatedAt) ? saved.updatedAt : stored.issued;
@@ -70,11 +74,16 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
     }
   }
 
+  async function writeToken(value, updatedAt, manual) {
+    const temp = file + '.tmp';
+    await fs.writeFile(temp, JSON.stringify({ signature, token: value, updatedAt, manual }) + '\n', { mode: 0o600 });
+    await fs.rename(temp, file);
+  }
+
   async function persist() {
     if (!writePending) return;
     try {
-      await fs.writeFile(file + '.tmp', JSON.stringify({ signature, token, updatedAt: lastUpdatedAt }) + '\n', { mode: 0o600 });
-      await fs.rename(file + '.tmp', file);
+      await writeToken(token, lastUpdatedAt, manualToken);
       writePending = false;
     } catch {
       log('WARN', 'Auth', 'Updated token is in memory; cache write failed');
@@ -101,10 +110,10 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
     const nextAt = next(now);
     const state = error ? 'Attention' : !token ? 'Missing' : meta.expiry == null ? 'Expiry unknown' :
       meta.expiry <= now ? 'Expired' : 'Active';
-    return { mode, state, automatic, canUpdate: nextAt != null, lastUpdatedAt, expiresAt: meta.expiry ?? null,
+    return { mode: automatic ? mode : 'Manual', state, automatic, canReplace: Boolean(client), canUpdate: nextAt != null, lastUpdatedAt, expiresAt: meta.expiry ?? null,
       nextAt: automatic ? nextAt : null, lastAttemptAt,
       message: error || (malformedSetup ? 'PIN/TOTP settings incomplete or invalid. Using renewal mode.' :
-        nextAt == null && state !== 'Active' ? 'Add a fresh Dhan Web token to .env and restart.' : null),
+        nextAt == null && state !== 'Active' ? 'Paste a fresh Dhan Web token using Replace token.' : null),
       persisted: !writePending };
   }
 
@@ -130,7 +139,7 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
       if (!response.ok) {
         blocked = !generate && [400, 401, 403].includes(response.status);
         retryAt = clock() + retryDelay;
-        error = blocked ? 'Dhan refused renewal. Replace the seed with an active Dhan Web token and restart.' :
+        error = blocked ? 'Dhan refused renewal. Paste a fresh Dhan Web token using Replace token.' :
           'Dhan token update failed (HTTP ' + response.status + ').';
         log('WARN', 'Auth', 'Token update rejected', { status: response.status });
         return;
@@ -148,6 +157,7 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
       }
       token = replacement;
       meta = replacementMeta;
+      manualToken = false;
       lastUpdatedAt = clock();
       retryAt = null;
       error = null;
@@ -167,7 +177,61 @@ function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, cloc
     return inFlight;
   }
 
-  return { current: () => token, status, check, load, setAutomatic,
+  async function installManual(value) {
+    if (!client) return { status: 409, message: 'Configure DHAN_CLIENT_ID before replacing the token.' };
+    const replacement = typeof value === 'string' ? value.trim() : '';
+    const details = claims(replacement);
+    if (replacement.length > 4096 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(replacement) ||
+        !(details.expiry > clock())) {
+      return { status: 400, message: 'Paste a valid, unexpired Dhan Web access token.' };
+    }
+    if (details.dhanClientId != null && String(details.dhanClientId) !== client) {
+      return { status: 400, message: 'This token belongs to a different Dhan client ID.' };
+    }
+
+    let response, data;
+    try {
+      response = await request('https://api.dhan.co/v2/optionchain/expirylist', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
+        headers: { 'client-id': client, 'access-token': replacement, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ UnderlyingScrip: 13, UnderlyingSeg: 'IDX_I' }),
+      });
+      if (response.ok) data = await response.json();
+    } catch {
+      return { status: 502, message: 'Could not verify the token with Dhan. The current token is still selected.' };
+    }
+    if (!response.ok || data?.status !== 'success' || !Array.isArray(data.data)) {
+      log('WARN', 'Auth', 'Manual token verification rejected', { status: response.status });
+      return { status: 422, message: 'Dhan did not accept the token for the expiry-list check (HTTP ' +
+        response.status + '). The current token is still selected.' };
+    }
+
+    const updatedAt = clock();
+    try {
+      await setAutomatic(false);
+      await writeToken(replacement, updatedAt, true);
+    } catch {
+      log('WARN', 'Auth', 'Manual token save failed');
+      return { status: 500, message: 'Could not save the replacement. Check permissions on the data folder.' };
+    }
+    token = replacement;
+    meta = details;
+    manualToken = true;
+    lastUpdatedAt = updatedAt;
+    lastAttemptAt = retryAt = error = null;
+    writePending = blocked = false;
+    log('INFO', 'Auth', 'Manual token replaced');
+    onRotate();
+    return { status: 200, ...status() };
+  }
+
+  async function replaceManual(value) {
+    if (inFlight || stopping) return { status: 409, message: 'A token operation is in progress. Try again shortly.' };
+    inFlight = installManual(value);
+    try { return await inFlight; } finally { inFlight = null; }
+  }
+
+  return { current: () => token, status, check, load, setAutomatic, replaceManual,
     start() { check(); interval = setInterval(check, 60000); interval.unref(); },
     async close() { stopping = true; clearInterval(interval); await inFlight; } };
 }

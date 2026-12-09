@@ -7,7 +7,11 @@
 <div class="panel bar"><div class="controls"><button id="connect">Connect data</button><button id="stop" disabled>Disconnect</button><label class="toggle"><input type="checkbox" id="arm" disabled> Auto paper entries</label></div><span id="feed" role="status">Disconnected</span></div>
 <div id="authStatus" class="auth-status" role="status">Checking Dhan token status</div>
 <div class="controls token-controls"><label>Token renewal<select id="tokenMode" disabled><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
-<button id="tokenUpdate" class="small-button" type="button" disabled>Update token now</button><span id="tokenActionStatus" role="status"></span></div>
+<button id="tokenUpdate" class="small-button" type="button" disabled>Update token now</button><button id="tokenReplace" class="small-button" type="button" disabled>Replace token</button><span id="tokenActionStatus" role="status"></span></div>
+<form id="tokenReplaceForm" class="controls token-controls" hidden autocomplete="off">
+<label>New Dhan Web access token<input id="newDhanToken" type="password" required maxlength="4096" autocomplete="off" spellcheck="false"></label>
+<button type="submit" id="tokenSave">Verify and save</button><button type="button" class="small-button" id="tokenCancel">Cancel</button>
+</form>
 <section id="market">
 <div class="tiles">
 <div class="panel"><small>NIFTY 50</small><strong id="spot">—</strong><span id="history">Waiting for candles</span></div>

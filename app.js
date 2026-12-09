@@ -735,6 +735,7 @@ async function refreshAuthStatus() {
       el('tokenMode').value = auth.automatic === false ? 'manual' : 'auto';
       el('tokenMode').disabled = false;
       el('tokenUpdate').disabled = !auth.canUpdate;
+      el('tokenReplace').disabled = !auth.canReplace;
     }
     if (auth.state === 'Active' && auth.lastUpdatedAt && auth.lastUpdatedAt !== lastSeenToken) {
       lastSeenToken = auth.lastUpdatedAt;
@@ -1008,23 +1009,48 @@ menuGroup('Paper strategies', strategies.filter(x => strategyFamily(x.id) === x.
 menuGroup('Research', [{ id: 'backtest', name: 'Backtest' }, { id: 'comparison', name: 'Comparison' }]);
 menuGroup('Account', [{ id: 'live', name: 'Live orders' }, { id: 'usage', name: 'API usage' }]);
 
-async function changeTokenSetting(action) {
+async function changeTokenSetting(action, replacement) {
   if (tokenActionBusy) return;
   tokenActionBusy = true;
-  el('tokenMode').disabled = el('tokenUpdate').disabled = true;
+  el('tokenMode').disabled = el('tokenUpdate').disabled = el('tokenReplace').disabled = el('tokenSave').disabled = true;
   const target = el('tokenActionStatus');
-  target.textContent = action === 'update' ? 'Requesting token update…' : 'Saving…';
+  target.textContent = action === 'replace' ? 'Verifying token with Dhan…' : action === 'update' ? 'Requesting token update…' : 'Saving…';
   try {
-    const response = await fetch('/api/auth/' + action, { method: 'POST' });
+    const response = await fetch('/api/auth/' + action, {
+      method: 'POST',
+      ...(action === 'replace' ? { headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: replacement }) } : {}),
+    });
     const value = await response.json();
     if (!response.ok) throw new Error(value.message || 'Token request failed.');
-    target.textContent = action === 'update' ? (value.message || 'Token status refreshed.') : 'Scheduling preference saved.';
+    if (action === 'replace') {
+      el('tokenReplaceForm').hidden = true;
+      target.textContent = 'Token verified and saved. Manual renewal is on.';
+    } else {
+      target.textContent = action === 'update' ? (value.message || 'Token status refreshed.') : 'Scheduling preference saved.';
+    }
   } catch (error) { target.textContent = error.message; }
-  finally { tokenActionBusy = false; await refreshAuthStatus(); }
+  finally { tokenActionBusy = false; el('tokenSave').disabled = false; await refreshAuthStatus(); }
 }
 el('tokenMode').onchange = () => changeTokenSetting(el('tokenMode').value);
 el('tokenUpdate').onclick = () => {
   if (window.confirm('Update the Dhan access token now? Other apps using the old token may disconnect.')) changeTokenSetting('update');
+};
+el('tokenReplace').onclick = () => {
+  el('tokenReplaceForm').hidden = false;
+  el('newDhanToken').focus();
+};
+el('tokenCancel').onclick = () => {
+  el('newDhanToken').value = '';
+  el('tokenReplaceForm').hidden = true;
+};
+el('tokenReplaceForm').onsubmit = event => {
+  event.preventDefault();
+  if (tokenActionBusy) return;
+  const field = el('newDhanToken');
+  const replacement = field.value.trim();
+  field.value = '';
+  if (replacement) changeTokenSetting('replace', replacement);
 };
 initChainExplorer();
 el('reloadArchives').onclick = el('archiveLogDate').onchange = loadArchives;
