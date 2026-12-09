@@ -229,6 +229,10 @@ Open the loopback dashboard, select **Replace token**, paste a fresh Dhan Web ac
 
 For VPS administration, use an SSH local port forward to `127.0.0.1:8766` and open that exact address in the browser. Keep the replacement endpoint off monitoring tunnels. The container must have write access to the bind-mounted `desk-data` directory so the saved credential survives recreation. Browser mode and unattended worker mode both support manual replacement.
 
+## Windows VPS launchers
+
+The [ops folder](ops/README.md) contains Windows launchers for the SSH admin tunnel, downloads, updates, stop/start, and separate backup-first removal.
+
 ## Unattended Docker worker
 
 Compose runs one paper worker in the Node container. Direct Node launches still default to browser mode. Use a dedicated project directory and the Compose project name **nifty-paper-desk**.

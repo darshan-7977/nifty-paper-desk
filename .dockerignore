@@ -13,3 +13,5 @@ node_modules
 backtests/
 paper-worker-state.json*
 .monitor*
+
+ops/

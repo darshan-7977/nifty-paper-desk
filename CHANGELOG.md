@@ -6,6 +6,12 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-10 · Windows VPS operations launchers
+
+- Added a private fill-in SSH configuration and launchers for admin forwarding, monitoring, archive downloads, project updates, and stop/start. Added a separate confirmed removal launcher requiring a verified local backup before deletion.
+- The launchers target the documented Paper Desk deployment paths and Compose project. They do not change the server runtime, strategy rules or archive formats, and credentials stay outside Git.
+- Checked PowerShell and Bash syntax and ran mocked SSH/SCP fixtures for downloads, confirmation, backup verification and removal.
+
 ## 2026-12-10 · Unattended paper worker and read-only monitor
 
 - Moved the shared execution engine into a Node worker thread for Compose and kept browser mode for direct Node launches. Persisted balances, positions and switches. Worker mode rejects browser journal writes and disables live order routes.
