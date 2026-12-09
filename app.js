@@ -20,19 +20,16 @@ const ledgers = Object.fromEntries(strategies.map(({ id }) => [
   id, saved?.ledgers?.[id] || { position: id === 'sweep' ? saved?.position || null : null, journal: id === 'sweep' ? saved?.journal || [] : [] },
 ]));
 let sessionCache = saved?.sessionLevels;
-const estimatedCosts = 0;
 const archiveSynced = new Set();
 let archiveBusy = false;
 let archiveRetry;
 const versionByStrategy = { sweep: 'sweep', ema: 'ema', opening: 'opening-v2' };
 let usageResult, usageError, diagnosticsResult;
-let archivedOrders = new Map(), archivedLogs = [], archiveRevision = 0, archiveLogDay = '';
+let archivedOrders = new Map(), archivedLogs = [], archiveRevision = 0, archiveLogDay = '', archiveRequest = 0;
 const orderKey = trade => trade.at + ':' + trade.id;
 
 function displayJournal(id) {
-  const rows = new Map(archivedOrders.get(id));
-  for (const trade of ledgers[id].journal) rows.set(orderKey(trade), trade);
-  return [...rows.values()];
+  return [...(archivedOrders.get(id)?.values() || [])];
 }
 
 async function loadArchives() {
@@ -40,12 +37,14 @@ async function loadArchives() {
   const status = el('archiveSummary');
   const logDate = el('archiveLogDate');
   const selected = logDate.value;
+  const request = ++archiveRequest;
   button.disabled = logDate.disabled = true;
   try {
     const query = selected ? '?logDay=' + encodeURIComponent(selected) : '';
     const response = await fetch('/api/archives' + query, { cache: 'no-store' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || 'Archive request failed.');
+    if (request !== archiveRequest) return;
     const byStrategy = new Map();
     for (const { strategy, trade } of data.orders) {
       if (!byStrategy.has(strategy)) byStrategy.set(strategy, new Map());
@@ -66,10 +65,12 @@ async function loadArchives() {
       (data.open ? '. Archived open snapshots kept inactive: ' + data.open : '') +
       (data.invalid ? '. Unreadable order records skipped: ' + data.invalid : '');
   } catch (error) {
-    status.textContent = 'Archive unavailable: ' + error.message;
+    if (request === archiveRequest) status.textContent = 'Archive unavailable: ' + error.message;
   } finally {
-    button.disabled = logDate.disabled = false;
-    render();
+    if (request === archiveRequest) {
+      button.disabled = logDate.disabled = false;
+      render();
+    }
   }
 }
 const lastUiLog = new Map();
@@ -83,7 +84,6 @@ const strategyEnabled = Object.fromEntries(strategies.map(({ id }) => [
 let renderedJournal;
 let renderedLength;
 let renderedPosition;
-const sellerEquity = ledger => sellerCapital + ledger.journal.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
 const monitoredLegs = state => [...state.legs, ...(state.seller?.legs || [])];
 const positionsFor = id => isV2(id) ? ledgers[id].positions || [] : [ledgers[id].position].filter(Boolean);
 const newestEntry = (a, b) => (b.at ?? 0) - (a.at ?? 0) || Number(a.id) - Number(b.id);
@@ -117,6 +117,8 @@ async function syncOrders() {
     const pending = strategies.flatMap(({ id }) => [...positionsFor(id), ...ledgers[id].journal]
       .map(trade => ({ strategy: id, trade, key: [id, trade.at, trade.id, trade.exitAt || 'open'].join(':') })))
       .filter(x => !archiveSynced.has(x.key));
+    const wroteOrders = pending.length > 0;
+    if (wroteOrders) el('recording').textContent = 'Saving paper files…';
     while (pending.length) {
       const batch = pending.splice(0, 25);
       const response = await fetch('/api/paper-orders', { method: 'POST',
@@ -126,6 +128,7 @@ async function syncOrders() {
       if (!response.ok) throw new Error('Paper files not synced');
       for (const item of batch) archiveSynced.add(item.key);
     }
+    if (wroteOrders) await loadArchives();
     el('recording').textContent = 'Paper files synced';
   } catch {
     uiLog('order-sync-unavailable');
@@ -204,22 +207,26 @@ function onQuote(state, quote) {
     const id = strategy.id, ledger = ledgers[id], signal = state.signals[id];
     const isSeller = id === sellerId;
     const isMomentum = id === momentumId;
+    const isEma = id === 'ema' || id === 'ema-v2';
     const candidates = isSeller ? state.seller?.legs || [] : state.legs;
     const leg = candidates.find(item => item.id === quote.id);
     const v2 = isV2(id);
     const positions = positionsFor(id);
     for (const p of positions) {
       if (p.id !== quote.id || !canExit(p, quote, now)) continue;
-      if (v2) {
+      const revised = p.paperRevision === paperRevision;
+      if (v2 || (revised && !isMomentum)) {
         p.bestBid = Math.max(p.bestBid, quote.bid);
         p.worstBid = Math.min(p.worstBid, quote.bid);
       }
       const stop = p.stop, structureStop = p.structureStop;
-      const reason = isMomentum ? momentumExit(p, quote, now, state) :
+      const reason = revised && isEma ? managedEmaExit(p, quote, now, state) :
+        revised && isSeller ? exitReason({ ...p, setup: null }, quote.bid, now, state.spot) :
+        isMomentum ? momentumExit(p, quote, now, state) :
         v2 ? v2Exit(id, p, quote.bid, now, state) :
         (isSeller ? sellerExit : exitReason)(p, quote.bid, now, state.spot);
       if (reason) closeTrade(id, quote, reason, p);
-      else if (isMomentum && (p.stop !== stop || p.structureStop !== structureStop)) save();
+      else if (p.stop !== stop || p.structureStop !== structureStop) save();
     }
     if (!strategyEnabled[id] || (!v2 && positions.length)) continue;
     const setup = signal.candidate;
@@ -245,11 +252,22 @@ function onQuote(state, quote) {
       setup, now, reversal: id === 'sweep' || id === 'sweep-v2' || id === 'oi-wall' });
     if (guard) { signal.status = label(leg) + ' · ' + guard; continue; }
     const candlesForLeg = state.histories.get(leg.id) || [];
-    const plan = isMomentum ? momentumPlan(candlesForLeg, quote, leg, setup, ledger, now) :
-      isSeller ? sellerPlan(candlesForLeg, quote, leg, state.spot.price, now, sellerEquity(ledger)) :
-      v2 ? v2Plan(candlesForLeg, quote, leg, setup, now, estimatedCosts) :
-        premiumPlan(candlesForLeg, quote, now, leg.paper_lot_size);
+    const plan = realisticPaperPlan(candlesForLeg, quote, now, leg.paper_lot_size, v2 || isSeller || isMomentum ? 6 : 8, isMomentum);
     if (plan.block) { signal.status = label(leg) + ' · ' + plan.block; continue; }
+    if (isMomentum) {
+      const buffer = Math.max(2, 0.1 * setup.atr);
+      Object.assign(plan, { momentum: true, target: null, targetWhy: 'Trailing stop, no fixed target',
+        niftyStop: setup.side === 'CE' ? Math.min(setup.level, setup.bar.low) - buffer :
+          Math.max(setup.level, setup.bar.high) + buffer });
+    }
+    const account = paperAccount(ledger.journal, positionsFor(id), now);
+    const riskBlock = paperEntryBlock(account, plan, quote, leg.paper_lot_size);
+    if (riskBlock) { signal.status = label(leg) + ' · ' + riskBlock; continue; }
+    if ((id === 'sweep' || isSeller) && ledger.journal.some(t => t.side === setup.side &&
+        now - t.exitAt < 600000 && tradeNet(t) < 0 && Math.abs(t.setup?.level - setup.level) <= 5)) {
+      signal.status = 'Similar losing setup is cooling down for ten minutes';
+      continue;
+    }
     if (isPrototype(id) && ledger.journal.some(t => sessionKey(t.at / 1000) === sessionKey(now / 1000))) {
       signal.status = 'Prototype has already traded today';
       continue;
@@ -257,7 +275,8 @@ function onQuote(state, quote) {
     if (!el('arm').checked || storageError) { signal.status = 'Passed · ' + label(leg) + ' · auto entries off'; continue; }
     const position = {
       id: leg.id, expiry: leg.expiry, strike: leg.strike, side: leg.side, at: now,
-      quantity: leg.paper_lot_size, brokerage: 40, entry: round(quote.ask),
+      quantity: leg.paper_lot_size, brokerage: 40, entry: round(quote.ask), paperRevision,
+      bestBid: quote.bid, worstBid: quote.bid,
       stop: plan.stop, target: plan.target, setup, plan,
       evidence: { spot: state.spot.price, bid: quote.bid, askQty: quote.askQty, bidDepth: quote.bidDepth,
         askDepth: quote.askDepth, buy: quote.buy, sell: quote.sell, lastTrade: quote.price,
@@ -268,7 +287,6 @@ function onQuote(state, quote) {
     if (isMomentum) Object.assign(position, { bestBid: quote.bid, worstBid: quote.bid,
       structureStop: plan.niftyStop });
     if (v2) {
-      Object.assign(position, { extraCosts: estimatedCosts, bestBid: quote.bid, worstBid: quote.bid });
       ledger.positions = [...positionsFor(id), position];
     } else ledger.position = position;
     signal.candidate = null;
@@ -282,7 +300,7 @@ function onQuote(state, quote) {
 async function post(state, name, headers = {}) {
   const response = await fetch('/api/' + name, { method: 'POST', headers, signal: state.abort.signal });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.message);
+  if (!response.ok) throw Object.assign(new Error(data.message), { status: response.status });
   return data;
 }
 
@@ -319,6 +337,7 @@ async function chainLoop(state) {
 
 async function indexLoop(state) {
   try {
+    if (Date.now() < (state.historyRetryAt || 0)) return;
     const raw = await post(state, 'history');
     if (run !== state) return;
     const bars = candles(raw, Date.now());
@@ -338,9 +357,13 @@ async function indexLoop(state) {
     if (JSON.stringify(sessionCache) !== old) save();
     state.historyStatus = bars.length + ' completed one-minute candles · ' + clock.format(Date.now());
   } catch (error) {
-    if (run === state) { uiLog('history-unavailable'); state.historyStatus = error.message; }
+    if (run === state) {
+      if (error.status === 429) state.historyRetryAt = Date.now() + 60000;
+      uiLog('history-unavailable');
+      state.historyStatus = error.status === 429 ? 'Dhan throttled history · keeping last candles · retrying in one minute' : error.message;
+    }
   } finally {
-    if (run === state) state.indexTimer = setTimeout(() => indexLoop(state), 14000);
+    if (run === state) state.indexTimer = setTimeout(() => indexLoop(state), Math.max(14000, (state.historyRetryAt || 0) - Date.now()));
   }
 }
 
@@ -351,21 +374,26 @@ async function premiumLoop(state) {
     const ids = new Set(monitoredLegs(state).map(leg => leg.id));
     for (const id of state.histories.keys()) if (!ids.has(id)) state.histories.delete(id);
     for (const id of ids) {
-      if (run !== state) return;
+      if (run !== state || Date.now() < (state.historyRetryAt || 0)) return;
       try {
         const raw = await post(state, 'history', { 'x-security-id': String(id) });
         if (run !== state) return;
         const volumeAt = new Map((raw.timestamp || []).map((time, index) => [time, raw.volume?.[index]]));
         state.histories.set(id, candles(raw, Date.now()).map(bar => ({ ...bar,
           volume: volumeAt.get(bar.t) })));
-      } catch {
-        if (run === state) uiLog('premium-history-unavailable');
-        state.histories.delete(id);
+      } catch (error) {
+        if (run !== state) return;
+        uiLog('premium-history-unavailable');
+        if (error.status === 429) {
+          state.historyRetryAt = Date.now() + 60000;
+          state.historyStatus = 'Dhan throttled history · keeping last candles · retrying in one minute';
+          return;
+        }
       }
     }
   } finally {
     state.premiumBusy = false;
-    if (run === state) state.premiumTimer = setTimeout(() => premiumLoop(state), 14000);
+    if (run === state) state.premiumTimer = setTimeout(() => premiumLoop(state), Math.max(14000, (state.historyRetryAt || 0) - Date.now()));
   }
 }
 
@@ -434,7 +462,7 @@ let compareSignature;
 function renderComparison() {
   const from = el('compareFrom').value, through = el('compareThrough').value;
   const ids = ['sweep', 'sweep-v2', 'ema', 'ema-v2', 'opening', 'opening-v2'];
-  const signature = [archiveRevision, from, through, ...ids.map(id => ledgers[id].journal.length)].join('|');
+  const revision = el('compareRevision').value;
   if (signature === compareSignature) return;
   compareSignature = signature;
   const rows = el('compareRows');
@@ -443,7 +471,7 @@ function renderComparison() {
     el('compareStatus').textContent = 'Choose a valid date range.';
     return;
   }
-  const summaries = ids.map(id => compareMetrics(displayJournal(id), from, through));
+  const summaries = ids.map(id => compareMetrics(displayJournal(id).filter(trade => matchesPaperRevision(trade, revision)), from, through));
   const legacy = summaries.reduce((sum, result) => sum + result.legacy, 0);
   const total = summaries.reduce((sum, result) => sum + result.count, 0);
   el('compareStatus').textContent = total ? (legacy ? legacy + ' earlier one-unit ' +
@@ -532,9 +560,9 @@ function tradeLines(trade) {
       (plan.momentum ? '' : ' · Planned net reward ' + money(trade.plan.netReward)) +
       (trade.extraCosts > 0 ? ' · Estimated charges ' + money(trade.extraCosts) : ''));
     lines.push('Best / worst observed executable bid ' + fmt(trade.bestBid) + ' / ' + fmt(trade.worstBid));
-    if (trade.setup.emaSlope != null) lines.push('Three-bar EMA slope ' + fmt(trade.setup.emaSlope) +
+    if (trade.setup?.emaSlope != null) lines.push('Three-bar EMA slope ' + fmt(trade.setup.emaSlope) +
       ' · Five-minute ATR ' + fmt(trade.setup.atr));
-    if (trade.setup.bar) lines.push('Signal candle close ' + fmt(trade.setup.bar.c) +
+    if (trade.setup?.bar) lines.push('Signal candle close ' + fmt(trade.setup.bar.c) +
       ' · Candle start ' + stamp(trade.setup.bar.t * 1000));
   }
   return lines;
@@ -574,6 +602,7 @@ function detailsButton(trade, strategy) {
       return card;
     }));
     const lines = tradeLines(trade);
+    lines.unshift('Paper execution · ' + (trade.paperRevision || 'Legacy plan'));
     if (closed) lines.unshift('Exit reason · ' + trade.reason);
     el('tradeBody').replaceChildren(...lines.map(line => {
       const item = document.createElement('p');
@@ -640,6 +669,7 @@ function renderLedger(now) {
     el('openDetails').replaceChildren();
     if (p) el('openDetails').append(detailsButton(p, strategy));
   }
+  const revision = el('journalRevision').value;
   const dates = journalDates.get(active) || {};
   const from = el('journalFrom'), through = el('journalThrough');
   const today = calendar.format(now);
@@ -651,18 +681,16 @@ function renderLedger(now) {
   from.max = through.max = today;
   const error = dates.from || dates.through ? checkDates(dates.from, dates.through, today) : '';
   el('journalDateStatus').textContent = error;
-  const trades = error ? [] : displayJournal(active).filter(trade => !dates.from ||
-    (Number.isFinite(trade.exitAt) && calendar.format(trade.exitAt) >= dates.from &&
-     calendar.format(trade.exitAt) <= dates.through)).sort(newestExit);
-  const capital = capitalSummary(positions, ledger.journal);
-  el('capital').textContent = 'Cash in open trades ' + money(capital.current) +
-    ' · Peak cash committed ' + money(capital.peak) + ' · Browser ledger only. Includes recorded entry brokerage';
-  const realized = trades.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
-  const allRealized = ledger.journal.reduce((sum, t) => sum + gross(t, t.exit) - fees(t), 0);
-  el('total').textContent = trades.length + ' closed · Net realized ' + money(realized) +
-    (active === momentumId ? ' · Paper cash available ' +
-      money(momentumCapital + allRealized - capital.current) : '') +
-    (active === sellerId ? ' · Available paper cash ' + money(sellerEquity(ledger) - (p ? p.entry * lotQuantity(p) + 20 : 0)) : '');
+  const trades = error ? [] : displayJournal(active).filter(trade =>
+    matchesPaperRevision(trade, revision) &&
+    (!dates.from || (calendar.format(trade.exitAt) >= dates.from && calendar.format(trade.exitAt) <= dates.through))).sort(newestExit);
+  const account = paperAccount(ledger.journal, positions, now);
+  const peak = capitalSummary(positions, displayJournal(active)).peak;
+  el('capital').textContent = money(account.available) + ' available of ' + money(paperCapital) +
+    ' · ' + money(account.used) + ' in open trades · ' + money(account.remainingRisk) + ' available daily risk' +
+    ' · Historical peak cash ' + money(peak);
+  const realized = trades.reduce((sum, trade) => sum + tradeNet(trade), 0);
+  el('total').textContent = trades.length + ' closed · Net realized ' + money(realized);
   if (active === sellerId && run?.seller) {
     const live = run.seller;
     const walls = items => items.map(x => fmt(x.level, 0) + ' (' + fmt(x.oi, 0) + ' OI)').join(', ') || '—';
@@ -670,7 +698,7 @@ function renderLedger(now) {
     el('rule').textContent += ' PCR ' + fmt(live.pcr, 3) + ' · Put zones ' + walls(live.support) +
       ' · Call zones ' + walls(live.resistance) + ' · Shortlist ' + legs;
   }
-  const journalKey = [active, archiveRevision, dates.from, dates.through, error, ledger.journal.length].join('|');
+  const journalKey = [active, archiveRevision, revision, dates.from, dates.through, error, ledger.journal.length].join('|');
   if (renderedJournal === journalKey && renderedLength === trades.length) return;
   renderedJournal = journalKey;
   renderedLength = trades.length;
@@ -764,15 +792,14 @@ function renderDiagnostics() {
   const minimum = ranks.indexOf(el('logLevel').value);
   const rows = el('logRows');
   rows.replaceChildren();
-  const unique = new Map([...archivedLogs, ...(data?.recent || [])].map(event => [JSON.stringify(event), event]));
-  const filtered = [...unique.values()].filter(x => ranks.indexOf(x.level) >= minimum &&
+  const filtered = archivedLogs.filter(x => ranks.indexOf(x.level) >= minimum &&
     (!archiveLogDay || (Number.isFinite(x.at) && calendar.format(x.at) === archiveLogDay)))
     .sort((a, b) => b.at - a.at).slice(0, 40);
   for (const event of filtered) row(rows, [stamp(event.at), event.level, event.source,
     event.event + (event.code ? ' · ' + event.code : ''), event.status ?? '—', event.ms != null ? event.ms + ' ms' : '—']);
-  el('logStatus').textContent = !data && !archivedLogs.length ? 'Diagnostics unavailable.' : data?.unavailable ?
-    'File logging unavailable. Showing in-memory events.' : filtered.length ?
-      'Showing up to 40 recent events at this level or higher.' : 'No events at this level.';
+  el('logStatus').textContent = data?.unavailable ?
+    'File logging is unavailable. Showing records already saved to disk.' : filtered.length ?
+      'Showing up to 40 saved events at this level or higher.' : 'No events at this level.';
 }
 
 function noteCards(target, items) {
@@ -939,7 +966,7 @@ el('backtestThrough').value = calendar.format(Date.now());
 el('logLevel').onchange = renderDiagnostics;
 el('compareFrom').value = calendar.format(Date.now() - 6 * 86400000);
 el('compareThrough').value = calendar.format(Date.now());
-el('compareFrom').onchange = el('compareThrough').onchange = renderComparison;
+el('compareFrom').onchange = el('compareThrough').onchange = el('compareRevision').onchange = renderComparison;
 el('strategyArm').onchange = () => {
   if (!ledgers[active]) return;
   strategyEnabled[active] = el('strategyArm').checked;
@@ -1001,6 +1028,8 @@ el('tokenUpdate').onclick = () => {
 };
 initChainExplorer();
 el('reloadArchives').onclick = el('archiveLogDate').onchange = loadArchives;
+el('journalRevision').onchange = render;
+setInterval(() => { if (active === 'usage' && !el('reloadArchives').disabled) loadArchives(); }, 30000);
 loadArchives();
 setInterval(render, 750);
 setInterval(usageLoop, 5000);

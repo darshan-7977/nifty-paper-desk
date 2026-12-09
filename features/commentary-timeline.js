@@ -62,6 +62,32 @@ function commentarySentence(bar, before, earlier) {
     '. The range remains the clearest reference for a break.';
 }
 
+function commentarySections(bar, before, earlier) {
+  const move = bar.close - bar.open;
+  const direction = move === 0 ? 'flat' : (move > 0 ? '+' : '−') + fmt(Math.abs(move)) + ' points from open';
+  const width = bar.high - bar.low;
+  const finish = !width ? 'at its only traded level' : (bar.close - bar.low) / width >= 0.75 ? 'near the high' :
+    (bar.close - bar.low) / width <= 0.25 ? 'near the low' : 'inside the range';
+  const low = before ? Math.min(bar.low, before.low) : bar.low;
+  const high = before ? Math.max(bar.high, before.high) : bar.high;
+  return [
+    ['Price action', commentarySentence(bar, before, earlier)],
+    ['Range and close', 'Open ' + fmt(bar.open) + ', high ' + fmt(bar.high) + ', low ' + fmt(bar.low) +
+      ', close ' + fmt(bar.close) + ' (' + direction + '). Finished ' + finish +
+      (before ? ' after a ' + fmt(width) + '-point range versus ' + fmt(before.high - before.low) + ' in the previous interval.' : '.')],
+    ['Levels to watch', 'A completed close above ' + fmt(high) + ' would break the recent ceiling. A close below ' +
+      fmt(low) + ' would break the recent floor.'],
+  ];
+}
+
+function appendCommentaryLine(target, heading, detail) {
+  const line = document.createElement('p');
+  const label = document.createElement('strong');
+  label.textContent = heading + ' ';
+  line.append(label, detail);
+  target.append(line);
+}
+
 async function loadCommentaryHistory() {
   const now = Date.now(), day = calendar.format(now);
   if (timelineBusy || timelineRange === day) return;
@@ -80,24 +106,39 @@ async function loadCommentaryHistory() {
 function renderTimeline(now) {
   const mode = el('commentInterval').value;
   const live = run?.timelineBars;
-  const signature = [timelineSource?.length, timelineSource?.at(-1)?.t, live?.length, live?.at(-1)?.t, Math.floor(now / 60000)].join('|');
+  const signature = [timelineSource?.length, timelineSource?.at(-1)?.t, live?.length, live?.at(-1)?.t, Math.floor(now / 15000), archiveRevision].join('|');
   if (signature === shownSource && mode === shownInterval) return;
   shownSource = signature;
   shownInterval = mode;
   const bars = [...new Map([...(timelineSource || []), ...(live || [])].map(b => [b.t, b])).values()].sort((a,b) => a.t - b.t);
   const periods = commentaryPeriods(bars, mode, now);
-  const notes = periods.map((bar, i) => [stamp(bar.end), commentarySentence(bar, periods[i - 1], periods[i - 2])]);
+  const notes = periods.map((bar, i) => ({ bar, sections: commentarySections(bar, periods[i - 1], periods[i - 2]) }));
   const target = el('commentTimeline');
+  const scrollTop = target.scrollTop;
+  const saved = strategies.flatMap(({ id }) => displayJournal(id).map(trade => ({ id, trade })));
   target.replaceChildren();
-  for (const [time, sentence] of notes.slice(-150).reverse()) {
+  for (const { bar, sections } of notes.slice(-150).reverse()) {
     const item = document.createElement('li');
-    const stampNode = document.createElement('time');
-    const note = document.createElement('span');
-    stampNode.textContent = time;
-    note.textContent = sentence;
-    item.append(stampNode, note);
+    const time = document.createElement('time');
+    time.textContent = stamp(bar.end);
+    const note = document.createElement('div');
+    for (const [heading, detail] of sections) appendCommentaryLine(note, heading, detail);
+    const within = ms => ms >= bar.first * 1000 && ms < bar.end &&
+      bar.days.has(sessionKey(ms / 1000));
+    const trades = saved.flatMap(({ id, trade }) => {
+      const name = strategyDisplay(id) + ' ' + fmt(trade.strike, 0) + ' ' + trade.side;
+      return [
+        ...(within(trade.at) ? [{ at: trade.at, text: name + ' bought at ' + money(trade.entry) }] : []),
+        ...(within(trade.exitAt) ? [{ at: trade.exitAt, text: name + ' closed for ' + money(tradeNet(trade)) +
+          ' (' + trade.reason + ')' }] : []),
+      ];
+    }).sort((a, b) => a.at - b.at);
+    if (trades.length) appendCommentaryLine(note, 'Paper activity', trades.map(({ at, text }) =>
+      clock.format(at) + ' ' + text).join(' · '));
+    item.append(time, note);
     target.append(item);
   }
+  target.scrollTop = scrollTop;
   el('timelineStatus').textContent = notes.length ? 'Completed intervals · Latest first' :
     'No completed intervals yet. Connect data or wait for the historical candles.';
 }

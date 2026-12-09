@@ -54,6 +54,7 @@ const assets = {
   '/features/chain-explorer.js': ['features/chain-explorer.js', 'text/javascript'],
   '/features/replay.js': ['features/replay.js', 'text/javascript'],
   '/features/live.js': ['features/live.js', 'text/javascript'],
+  '/strategies/paper-risk.js': ['strategies/paper-risk.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],
 };
 const routes = {

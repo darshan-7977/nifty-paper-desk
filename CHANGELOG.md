@@ -6,6 +6,13 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-09 · Independent paper accounts and managed EMA exits
+
+- Introduced Risk plan 2 with ₹25,000 per ledger, ₹1,500 daily risk budget, buffered premium stops and near-term targets. Added confirmed EMA failure exits, premium swing trailing and a cooldown after certain repeat losses.
+- Made saved paper orders authoritative for journals and comparisons and showed saved disk diagnostics. Added execution filters for legacy and new fills. Open legacy positions keep their original exit rules and replay labels are preserved.
+- Backed off after HTTP 429 while retaining the last good candles. Expanded commentary with price action, range, key levels and saved paper activity.
+- Checked script syntax and ran fixtures for cash and loss isolation, premium plans, EMA exits, disk precedence, journal filtering and commentary.
+
 ## 2026-12-09 · Show copied office records
 
 - Added read-only archive loading so closed paper trades copied from another machine appear in the strategy journals and comparison. Browser records take precedence on duplicates. Archived open snapshots stay inactive.

@@ -1,7 +1,6 @@
 'use strict';
 
 const sellerId = 'oi-seller';
-const sellerCapital = 100000;
 const sellerDelta = 0.60;
 
 strategies.push({
@@ -83,26 +82,6 @@ function scanSeller(state, tick, previous, now) {
     const closest = near.sort((a, b) => Math.abs(a.level - tick.price) - Math.abs(b.level - tick.price))[0];
     signal.status = closest ? 'Watching ' + closest.name + ' ' + closest.level + ' · ' + bias : 'Waiting near a level · ' + bias;
   }
-}
-
-function sellerPlan(history, quote, leg, spot, now, equity) {
-  const candles = history.filter(bar => sessionKey(bar.t) === sessionKey(now / 1000)).slice(-2);
-  const [previous, last] = candles;
-  if (!last || last.t - previous.t !== 60 || now - last.t * 1000 > 125000 ||
-      last.c <= previous.c || last.c <= last.o || quote.price < last.c) {
-    return { block: 'Waiting for two complete premium candles to confirm buying' };
-  }
-  const entry = round(quote.ask), quantity = leg.paper_lot_size;
-  if (entry * quantity + 40 > equity) return { block: 'Insufficient paper capital for one lot and brokerage' };
-  const step = Math.abs(leg.greeks.delta) * 0.9;
-  const direction = leg.side === 'PE' ? -1 : 1;
-  const stop = round(Math.max(1, entry - 30 * step)), target = round(entry + 55 * step);
-  if (!(stop < quote.bid && target > entry)) return { block: 'Premium is already at the projected stop' };
-  const unitFees = 40 / quantity;
-  return { stop, target, niftyStop: round(spot - 30 * direction), niftyTarget: round(spot + 55 * direction),
-    netRR: (target - entry - unitFees) / (entry - stop + unitFees),
-    stopWhy: '30 adverse NIFTY points projected using |delta| × 0.9',
-    targetWhy: '55 favourable NIFTY points projected using |delta| × 0.9' };
 }
 
 function sellerExit(position, bid, now, spot) {

@@ -123,35 +123,6 @@ function entryBlock({ quote, previous, leg, chainAt, spot, setup, now, reversal 
   return '';
 }
 
-function premiumPlan(history, quote, now, quantity) {
-  const current = history.filter(x => sessionKey(x.t) === sessionKey(now / 1000));
-  const recent = current.slice(-8);
-  if (recent.length < 8 || now - recent.at(-1).t * 1000 > 125000 ||
-      recent.at(-1).t - recent[0].t !== 420) return { block: 'Waiting for eight recent, complete premium candles' };
-  const last = recent.at(-1), prior = recent.at(-2);
-  if (!(last.c > prior.c && last.c > last.o && quote.price >= last.c)) return { block: 'Premium candles have not confirmed a bullish move' };
-  const support = range(recent.slice(-4)).low;
-  const stop = round(support - Math.max(0.05, (quote.ask - quote.bid) / 2));
-  const risk = quote.ask - stop;
-  if (!(stop > 0 && risk >= Math.max(0.5, quote.ask * 0.015) && risk <= quote.ask * 0.15)) {
-    return { block: 'Premium support implies an unsuitable stop distance' };
-  }
-  const past = history.filter(x => sessionKey(x.t) < sessionKey(now / 1000));
-  const priorDate = past.at(-1)?.t;
-  const priorDay = priorDate ? range(past.filter(x => sessionKey(x.t) === sessionKey(priorDate))) : null;
-  const localHigh = range(current.slice(-45)).high;
-  const overhead = [localHigh, priorDay?.high].filter(value => value > quote.ask).sort((a, b) => a - b)[0];
-  const feePerUnit = 40 / quantity;
-  const target = overhead ? Math.floor((overhead - 0.05) * 100) / 100 :
-    Math.ceil((quote.ask + 2 * risk + 3 * feePerUnit) * 100) / 100;
-  const netRR = (target - quote.ask - feePerUnit) / (risk + feePerUnit);
-  if (netRR < 1.5) return { block: 'Nearest premium resistance leaves less than 1.5× reward after brokerage' };
-  return { support, overhead, stop, target, netRR,
-    stopWhy: 'Below the low of the last four premium candles, with a spread buffer',
-    targetWhy: overhead ? 'Just below the nearest overhead premium resistance' :
-      'Two times premium risk after brokerage, with no higher reference level in the sample' };
-}
-
 function exitReason(position, bid, now, spot) {
   if (bid <= position.stop) return 'Premium stop';
   if (bid >= position.target) return 'Premium target';

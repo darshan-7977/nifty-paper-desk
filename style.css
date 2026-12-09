@@ -76,3 +76,4 @@ a{color:#086c60}
 tbody tr:hover{background:#f0f8f8}
 tbody tr.atm:hover{background:#d2f0e4}
 .gain{color:#087241;font-weight:700}.loss{color:#a12e3d;font-weight:700}
+.comment-timeline p{margin:0 0 6px}.comment-timeline p:last-child{margin:0}.comment-timeline p strong{color:#173238;margin-right:4px}

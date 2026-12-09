@@ -14,6 +14,10 @@ The examples use invented NIFTY prices and option quotes to illustrate the imple
 - [Expiry Burst](expiry-burst.md)
 - [OI Wall Rejection](oi-wall-rejection.md)
 
+## Current execution
+
+New fills use [Risk plan 2](../../README.md#current-paper-execution-revision). Examples of older plans in these guides explain earlier archived fills. The strategy signals still apply.
+
 ## From signal to paper fill
 
 1. The scanner produces a direction and an underlying trigger. The desk then checks the exact option contract’s Greeks, verified lot, implied volatility, OI and volume. Dhan’s instrument metadata supplies the one-lot quantity.

@@ -68,7 +68,7 @@ function createArchive(root) {
         const record = JSON.stringify({ strategy, status: trade.exitAt != null ? 'closed' : 'open', trade }, null, 2) + '\n';
         try {
           const current = await fs.readFile(file, 'utf8');
-          if (current === record || (trade.exitAt == null && JSON.parse(current).status === 'closed')) continue;
+          if (current === record || JSON.parse(current).status === 'closed') continue;
         } catch (error) {
           if (error.code !== 'ENOENT') throw error;
         }

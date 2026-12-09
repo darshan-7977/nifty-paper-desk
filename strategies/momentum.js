@@ -1,9 +1,6 @@
 'use strict';
 
 const momentumId = 'momentum';
-const momentumCapital = 25000;
-const momentumRisk = 500;
-const momentumDailyLoss = 1000;
 strategies.push({
   id: momentumId, name: 'Intraday Momentum',
   rule: 'Trades a confirmed five-minute breakout or a retest of a historical level or a tight 30-minute range. One lot, up to two entries per day, and a trailing stop. The opening range is optional context.',
@@ -117,46 +114,14 @@ function setMomentumCandidate(signal, bar, level, ctx, now, type, score) {
     bar: { ...bar }, rsi: ctx.rsi, ema9: ctx.ema9, ema20: ctx.ema20, higherBias: ctx.higherBias, score });
 }
 
-function momentumNet(ledger, now) {
-  const day = sessionKey(now / 1000);
-  return ledger.journal.filter(p => Number.isFinite(p.exitAt) && sessionKey(p.exitAt / 1000) === day)
-    .reduce((sum, p) => sum + gross(p, p.exit) - fees(p), 0);
-}
-
 function momentumGuard(ledger, setup, spot, now) {
   if (ledger.journal.filter(p => sessionKey(p.at / 1000) === sessionKey(now / 1000)).length >= 2) {
     return 'Two entries already taken today';
   }
-  if (momentumNet(ledger, now) <= -momentumDailyLoss) return 'Daily loss limit reached';
   const direction = setup.side === 'CE' ? 1 : -1;
   if ((spot.price - setup.trigger) * direction <= 0) return 'Waiting for continuation beyond the signal candle';
   if ((spot.price - setup.level) * direction > setup.atr * 1.10) return 'Move has extended too far from the level';
   return '';
-}
-
-function momentumPlan(history, quote, leg, setup, ledger, now) {
-  const bars = history.filter(b => sessionKey(b.t) === sessionKey(now / 1000)).slice(-3);
-  if (bars.length !== 3 || bars[2].t - bars[0].t !== 120 || now - bars[2].t * 1000 > 125000 ||
-      bars[2].c <= bars[1].c || quote.price < bars[2].c) return { block: 'Waiting for rising exact-option premium candles' };
-  const support = Math.min(...bars.map(b => b.l));
-  const entry = round(quote.ask);
-  const stop = Math.floor((support - Math.max(0.05, (quote.ask - quote.bid) / 2)) * 20) / 20;
-  const risk = entry - stop, quantity = leg.paper_lot_size;
-  const rupeeRisk = round(risk * quantity + 40);
-  if (!(stop > 0 && stop < quote.bid && risk > Math.max(0.5, quote.ask - quote.bid))) {
-    return { block: 'No usable premium swing stop below the bid' };
-  }
-  if (rupeeRisk > momentumRisk || Math.max(0, -momentumNet(ledger, now)) + rupeeRisk > momentumDailyLoss) {
-    return { block: 'One lot exceeds the remaining paper risk budget' };
-  }
-  const equity = momentumCapital + ledger.journal.reduce((sum, p) => sum + gross(p, p.exit) - fees(p), 0);
-  if (entry * quantity + 20 > equity) return { block: 'One lot exceeds available paper cash' };
-  const buffer = Math.max(2, 0.1 * setup.atr);
-  const niftyStop = setup.side === 'CE' ? Math.min(setup.level, setup.bar.low) - buffer :
-    Math.max(setup.level, setup.bar.high) + buffer;
-  return { support, stop, target: null, rupeeRisk, risk, momentum: true, niftyStop,
-    stopWhy: 'Below the recent premium swing. A completed NIFTY candle through the underlying invalidation can also exit.',
-    targetWhy: 'Trailing stop only. No fixed profit target.' };
 }
 
 function momentumExit(position, q, now, state) {

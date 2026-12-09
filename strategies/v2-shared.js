@@ -2,7 +2,7 @@
 
 const v2Ids = ['sweep-v2', 'ema-v2'];
 const isV2 = id => v2Ids.includes(id);
-const limitsV2 = { positions: 2, entries: 4, risk: 1000, minimumReward: 400 };
+const limitsV2 = { positions: 2, entries: 4 };
 strategies.push(
   { id: v2Ids[0], name: 'Failed Breakout V2', rule: 'Created to reduce fee-heavy repeat entries. Requires a sweep of a saved session level, a completed reclaim candle, and a premium target that clears costs.' },
   { id: v2Ids[1], name: 'EMA20 V2', rule: 'Created to address distant targets and noisy EMA exits. Requires sustained EMA slope and a pullback near the trigger, then checks reachable premium targets and uses completed-bar EMA invalidation.' },
@@ -67,42 +67,6 @@ function v2EntryBlock(id, ledger, setup, state, quote, now) {
   const flow = state.v2Flow.get(quote.id);
   if (!flow || flow.count < 2 || now - flow.at > 2500) return 'Waiting for consecutive bid-support updates';
   return '';
-}
-
-function v2Plan(history, quote, leg, setup, now, extraCosts) {
-  const today = sessionKey(now / 1000);
-  const bars = history.filter(b => sessionKey(b.t) === today).slice(-30);
-  const tail = bars.slice(-3);
-  if (tail.length !== 3 || tail[2].t - tail[0].t !== 120 || now - tail[2].t * 1000 > 125000 ||
-      tail[2].c <= tail[1].c || tail[2].c <= tail[2].o || quote.price < tail[2].c) {
-    return { block: 'Waiting for three recent premium candles and a bullish close' };
-  }
-  const support = range(bars.slice(-4)).low;
-  const stop = round(support - Math.max(0.05, (quote.ask - quote.bid) / 2));
-  const entry = round(quote.ask), quantity = leg.paper_lot_size;
-  const risk = entry - stop, costs = 40 + extraCosts;
-  const rupeeRisk = risk * quantity + costs;
-  if (!(stop > 0 && risk > Math.max(0.5, quote.ask - quote.bid) && stop < quote.bid)) {
-    return { block: 'Premium support does not give a valid stop' };
-  }
-  if (rupeeRisk > limitsV2.risk) return { block: 'Planned one-lot loss exceeds ₹1,000 including costs' };
-  const swings = bars.filter((b, i) => i > 0 && i < bars.length - 1 &&
-    b.h > bars[i - 1].h && b.h >= bars[i + 1].h && b.h > entry + 0.05);
-  const ceiling = Math.min(...swings.map(b => b.h));
-  const minutes = 925 - minuteIST(now / 1000);
-  const move = setup.atr * Math.abs(leg.greeks.delta) * Math.sqrt(Math.min(6, minutes / 5));
-  const targets = [ceiling - 0.05, entry + move, entry + (2 * rupeeRisk + costs) / quantity];
-  const target = Math.floor(Math.min(...targets) * 20) / 20;
-  const netReward = (target - entry) * quantity - costs;
-  const netRR = netReward / rupeeRisk;
-  if (!(netReward >= limitsV2.minimumReward && netRR >= 1.5)) {
-    return { block: 'Reachable target fails ₹400 net reward or 1.5× net reward/risk' };
-  }
-  const source = targets.indexOf(Math.min(...targets));
-  return { stop, target, support, rupeeRisk, netReward, netRR,
-    stopWhy: 'Below recent premium support with a spread buffer',
-    targetWhy: ['Below nearest confirmed intraday premium swing', 'Capped by NIFTY five-minute volatility, delta and time left',
-      'Two times planned loss after estimated costs'][source] };
 }
 
 function v2Exit(id, p, bid, now, state) {

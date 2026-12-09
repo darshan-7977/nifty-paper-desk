@@ -55,6 +55,16 @@ The browser shows the last update, expiry and next attempt in India time. The in
 
 The [strategy guides](docs/strategies/README.md) cover each available ledger version with worked long, short and blocked-entry examples. They also explain how the underlying signal becomes a paper fill and how to interpret a spot replay.
 
+### Current paper execution revision
+
+New fills use **Risk plan 2**. V1 and V2 still identify the underlying signal rules. Use the paper execution filter in a journal or Comparison to distinguish new fills from legacy orders. Plan figures below this section describe legacy execution. Spot-only replay continues to use its existing revisions.
+
+- **Independent accounts.** Each strategy or version starts with ₹25,000. Net losses reduce available cash and net profits can restore it up to the ₹25,000 deployment ceiling. New entries must fit within the ₹1,500 session risk budget after same-day net losses and the initial planned loss on every open trade. Individual risk is capped at ₹1,000, or ₹500 for Momentum. The budget includes ₹40 round-trip brokerage. Gaps can exceed planned loss.
+- **Stops and targets.** The stop sits below the five-bar premium low with spread and volatility padding. Fixed targets use the lowest of a nearby confirmed premium swing, a volatility estimate for up to 15 minutes, and twice planned net risk. The fill needs ₹400 potential net reward and 1.5× reward/risk after fees. Momentum keeps its trailing exit. OI Seller Wall Break uses the shared premium exit plan for new fills.
+- **EMA management.** A wrong-side five-minute EMA close plus a completed break of post-entry premium support can exit at an executable bid. After one risk unit of favorable bid movement, a confirmed premium swing can tighten the stop. Failed Breakout V1 and OI Seller Wall Break cool down for ten minutes after a similar losing setup.
+- **Archives and market data.** Journals, Comparison and diagnostic events read saved files. New closes appear after saving. The first closed copy on disk is authoritative. Open positions and account controls use the active browser ledger. HTTP 429 on history pauses both live candle loops for one minute, retains last good data and keeps freshness gates in effect.
+- **Commentary.** Each interval shows the price pattern, range and close, levels to watch and saved paper activity where available. The commentary tab separately displays current option indicators and strategy status.
+
 ### Shared entry pipeline
 
 Completed one-minute NIFTY candles provide historical ranges. Five contiguous minutes form a completed five-minute candle. The 20 EMA is seeded with the average of 20 closes; the V2 volatility measure averages 14 five-minute true ranges. The app selects the nearest available expiry and fetches candles for each exact shortlisted option.
@@ -165,9 +175,9 @@ Individual paper scanners live in [strategies/](strategies/). The V1 baseline ha
 
 Levels are **DEBUG** for successful API request metadata, **INFO** for normal lifecycle activity, **WARN** for recoverable failures or throttling, and **ERROR** for server/network or browser failure events. The UI filter changes display only. On-disk logging includes all emitted levels.
 
-The trade journals and comparison include closed order files from the server archive, deduplicated against browser records by strategy, entry timestamp and contract ID. The archive view is read-only. Browser positions, simulated cash, auto-entry limits and exits still use the local browser ledger. Clearing browser storage leaves archived closed trades visible when the server can read the files.
+The trade journals and comparison read closed order files from disk. The first closed record at each strategy, timestamp and contract ID is authoritative. The archive view is read-only. Browser positions, simulated cash, auto-entry limits and exits still use the local browser ledger. Clearing browser storage leaves archived closed trades visible when the server can read the files.
 
-Copy the dated folders into the running server data directory, preserving the orders, logs and ticks subfolders. For a direct Node launch the default is the project folder. For Docker Compose it is host **desk-data**. An explicit **PAPER_DESK_DATA_DIR** in the launch environment takes precedence. Open **API usage → Reload archives** to refresh after copying files. Diagnostics combines recent disk and in-memory events and can show older recorded dates via the diagnostics date selector. The tick inventory shows file counts and dates. Market charts and backtests continue to fetch candles from Dhan. Generated folders have no automatic retention policy. A forced process stop or disk issue can lose buffered ticks. Check recording counters during the test.
+Copy the dated folders into the running server data directory, preserving the orders, logs and ticks subfolders. For a direct Node launch the default is the project folder. For Docker Compose it is host **desk-data**. An explicit **PAPER_DESK_DATA_DIR** in the launch environment takes precedence. Open **API usage → Reload archives** to refresh after copying files. Diagnostics reads saved disk events and can show older recorded dates via the diagnostics date selector. The tick inventory shows file counts and dates. Market charts and backtests continue to fetch candles from Dhan. Generated folders have no automatic retention policy. A forced process stop or disk issue can lose buffered ticks. Check recording counters during the test.
 
 ## Troubleshooting and development
 
