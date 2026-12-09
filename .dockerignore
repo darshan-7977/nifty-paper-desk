@@ -11,3 +11,5 @@ desk-data
 node_modules
 .dhan-auth-mode*
 backtests/
+paper-worker-state.json*
+.monitor*

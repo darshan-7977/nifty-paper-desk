@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NIFTY Paper Monitor</title><link rel="stylesheet" href="/style.css"><script src="/monitor.js" defer></script>
+</head>
+<body><main>
+<header><h1>NIFTY Paper Monitor</h1><p id="monitorStatus" role="status">Connecting to the paper worker</p></header>
+<section class="panel"><h2>Market and feed</h2><p id="monitorFeed"></p><div id="monitorNotes" class="notes-grid"></div></section>
+<section class="panel ledger-block"><h2>Strategy accounts</h2><div id="monitorAccounts" class="notes-grid"></div></section>
+<section class="panel ledger-block"><h2>Recent closed trades</h2><p id="monitorTradesStatus"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Closed paper trades"><table><thead><tr>
+<th>Exit</th><th>Strategy</th><th>Contract</th><th>Qty</th><th>Entry</th><th>Exit bid</th><th>Net</th><th>Exit reason</th>
+</tr></thead><tbody id="monitorTrades"></tbody></table></div></section>
+</main></body></html>

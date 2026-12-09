@@ -13,3 +13,5 @@ desk-data/
 *.7z
 .dhan-auth-mode*
 backtests/
+paper-worker-state.json*
+.monitor*

@@ -3,7 +3,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createArchive } = require('./archive');
 const recordRoot = path.resolve(process.env.PAPER_DESK_DATA_DIR || __dirname);
-const archive = createArchive(recordRoot);
 const { diagnostics } = require('./diagnostics');
 const diag = diagnostics(recordRoot);
 const uiEvents = new Map([
@@ -19,17 +18,22 @@ const sharedEnv = path.join(__dirname, '..', '.env');
 if (fs.existsSync(env)) process.loadEnvFile(env);
 else if (fs.existsSync(sharedEnv)) process.loadEnvFile(sharedEnv);
 const client = process.env.DHAN_CLIENT_ID;
+const workerEnabled = process.env.PAPER_DESK_WORKER_ENABLED === '1';
+const archive = createArchive(recordRoot, workerEnabled ? 500 * 1024 * 1024 : Infinity);
 const { tokenManager } = require('./token-manager');
 const liveStreams = new Set();
 const auth = tokenManager({
-  root: recordRoot, client, seed: process.env.DHAN_ACCESS_TOKEN,
+  root: recordRoot, client, seed: process.env.DHAN_ACCESS_TOKEN, manualDefault: workerEnabled,
   pin: process.env.DHAN_PIN, totpSecret: process.env.DHAN_TOTP_SECRET, log: diag.log,
   onRotate: () => { for (const reconnect of [...liveStreams]) reconnect(); },
 });
 
 const host = '127.0.0.1';
 const bind = process.env.PAPER_DESK_CONTAINER === '1' ? '0.0.0.0' : host;
-const port = 8766;
+const port = Number(process.env.PAPER_DESK_ADMIN_PORT || 8766);
+const monitorPort = Number(process.env.PAPER_DESK_MONITOR_PORT || 8767);
+if ([port, monitorPort].some(value => !Number.isInteger(value) || value < 1024 || value > 65535) ||
+    (workerEnabled && port === monitorPort)) throw new Error('Invalid Paper Desk ports');
 const origin = 'http://' + host + ':' + port;
 const assets = {
   '/': ['index.html', 'text/html'],
@@ -55,6 +59,8 @@ const assets = {
   '/features/replay.js': ['features/replay.js', 'text/javascript'],
   '/features/live.js': ['features/live.js', 'text/javascript'],
   '/strategies/paper-risk.js': ['strategies/paper-risk.js', 'text/javascript'],
+  '/worker-admin.js': ['worker-admin.js', 'text/javascript'],
+  '/paper-engine.js': ['paper-engine.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],
 };
 const routes = {
@@ -172,7 +178,7 @@ async function loadLots() {
 }
 
 function stream(req, res, rawIds) {
-  if (req.headers['sec-fetch-site'] !== 'same-origin') return json(res, 403, { message: 'Open the local dashboard first.' });
+  if (!paper?.isWorker(req) && req.headers['sec-fetch-site'] !== 'same-origin') return json(res, 403, { message: 'Open the local dashboard first.' });
   if (rawIds != null && !/^\d{1,10}(,\d{1,10}){0,18}$/.test(rawIds)) {
     return json(res, 400, { message: 'Invalid option IDs.' });
   }
@@ -262,10 +268,41 @@ function stream(req, res, rawIds) {
   });
 }
 
+const paper = workerEnabled ? require('./lib/paper-service').paperService({
+  root: recordRoot, origin, bind, monitorPort, password: process.env.PAPER_DESK_MONITOR_PASSWORD, auth,
+  json, log: diag.log, tickStatus: () => archive.status,
+}) : null;
+
 const server = http.createServer(async (req, res) => {
   if (req.headers.host !== host + ':' + port) return json(res, 403, { message: 'Use the loopback address.' });
 
-  if (req.url.startsWith('/api/live/')) return handleLive(req, res);
+  if (req.url.startsWith('/api/live/')) {
+    if (paper) return json(res, 403, { message: 'Live orders are disabled in worker mode.' });
+    return handleLive(req, res);
+  }
+  if (req.method === 'GET' && req.url === '/desk-mode.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end('globalThis.deskWorkerMode = ' + workerEnabled + ';');
+  }
+  if (req.url === '/api/worker-admin' && paper) {
+    if (req.method === 'GET') return json(res, 200, paper.status());
+    if (req.method !== 'POST' || req.headers.origin !== origin ||
+        !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+      return json(res, 403, { message: 'Use the loopback admin dashboard.' });
+    }
+    let body = '';
+    let settings;
+    try {
+      req.setEncoding('utf8');
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 2048) return json(res, 413, { message: 'Worker request too large.' });
+      }
+      settings = JSON.parse(body);
+    } catch { return json(res, 400, { message: 'Invalid worker settings.' }); }
+    const result = await paper.configure(settings);
+    return json(res, result.error ? 409 : 200, result);
+  }
   if (req.method === 'POST' && ['/api/backtest-runs', '/api/auth/auto', '/api/auth/manual', '/api/auth/update'].includes(req.url)) {
     if (req.headers.origin !== origin) return json(res, 403, { message: 'Open the local dashboard first.' });
     if (req.url === '/api/backtest-runs') return writeReplayRecord(req, res);
@@ -326,10 +363,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && (req.url === '/api/feed' || req.url.startsWith('/api/feed?'))) {
+    if (paper && !paper.isWorker(req)) return json(res, 403, { message: 'The paper worker owns the feed.' });
     return stream(req, res, new URL(req.url, origin).searchParams.get('ids'));
   }
 
   if (req.method === 'POST' && req.url === '/api/paper-orders') {
+    if (paper && !paper.isWorker(req)) return json(res, 403, { message: 'The paper worker owns the journal.' });
     if (req.headers.origin !== origin) return json(res, 403, { message: 'Open the local dashboard first.' });
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
       return json(res, 415, { message: 'Send JSON.' });
@@ -420,8 +459,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-auth.load().then(() => server.listen(port, bind, () => {
+Promise.all([auth.load(), archive.measureTicks()]).then(() => server.listen(port, bind, () => {
   auth.start();
+  paper?.start();
   console.log('Open ' + origin);
   diag.log('INFO', 'Server', 'Paper desk started', { port });
   if (!client || !auth.current()) diag.log('WARN', 'Server', 'Dhan credentials unavailable');
@@ -432,6 +472,7 @@ auth.load().then(() => server.listen(port, bind, () => {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, async () => {
     diag.log('INFO', 'Server', 'Paper desk stopping');
+    await paper?.close();
     await Promise.all([archive.close(), auth.close()]);
     await diag.flush();
     process.exit(0);

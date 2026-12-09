@@ -9,13 +9,34 @@ const strategies = new Set(['sweep', 'retest', 'opening', 'ema', 'oi-seller', 's
 const names = { sweep: 'failed-breakout-v1', ema: 'ema20-v1', 'sweep-v2': 'failed-breakout-v2',
   'ema-v2': 'ema20-v2', momentum: 'intraday-momentum', 'expiry-burst': 'expiry-burst', 'oi-wall': 'oi-wall-rejection', retest: 'breakout-retest', opening: 'opening-range', 'opening-v2': 'opening-range-v2', 'oi-seller': 'oi-seller-wall-break' };
 
-function createArchive(root) {
+function createArchive(root, tickByteLimit = Infinity) {
   const status = { ticks: 0, orders: 0, droppedTicks: 0, tickError: null, orderError: null };
   let buffered = new Map();
   let count = 0;
+  let tickBytes = tickByteLimit < Infinity ? null : 0;
   let closing = false;
   let writingTicks;
   let orderQueue = Promise.resolve();
+
+  async function measureTicks() {
+    if (tickByteLimit === Infinity) return;
+    try {
+      const folder = path.join(root, 'ticks');
+      const days = await fs.readdir(folder, { withFileTypes: true });
+      let bytes = 0;
+      for (const day of days) {
+        if (!day.isDirectory() || !/^\d{4}-\d{2}-\d{2}$/.test(day.name)) continue;
+        const directory = path.join(folder, day.name);
+        for (const file of await fs.readdir(directory, { withFileTypes: true })) {
+          if (file.isFile() && file.name.endsWith('.jsonl')) bytes += (await fs.stat(path.join(directory, file.name))).size;
+        }
+      }
+      tickBytes = bytes;
+    } catch (error) {
+      if (error.code === 'ENOENT') tickBytes = 0;
+      else status.tickError = 'Raw tick storage could not be measured. Recording paused.';
+    }
+  }
 
   function tick(type, fields, now = Date.now()) {
     if (closing) return;
@@ -23,9 +44,17 @@ function createArchive(root) {
       status.droppedTicks++;
       return;
     }
+    const record = JSON.stringify({ receivedAt: now, ...fields }) + '\n';
+    const bytes = Buffer.byteLength(record);
+    if (tickBytes == null || tickBytes + bytes > tickByteLimit) {
+      status.droppedTicks++;
+      if (tickBytes != null) status.tickError = 'Raw tick storage limit reached. Archive tick files and restart to resume recording.';
+      return;
+    }
+    tickBytes += bytes;
     const file = path.join(root, 'ticks', date.format(now), hour.format(now) + '-' + type + '.jsonl');
     const rows = buffered.get(file) || [];
-    rows.push(JSON.stringify({ receivedAt: now, ...fields }) + '\n');
+    rows.push(record);
     buffered.set(file, rows);
     count++;
   }
@@ -84,7 +113,7 @@ function createArchive(root) {
 
   const interval = setInterval(flush, 1000);
   interval.unref();
-  return { status, tick, putOrders, read: logDay => readRecords(root, names, logDay), async close() {
+  return { status, tick, putOrders, measureTicks, read: logDay => readRecords(root, names, logDay), async close() {
     closing = true;
     clearInterval(interval);
     await flush();

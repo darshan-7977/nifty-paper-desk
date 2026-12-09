@@ -227,7 +227,28 @@ Submission attempts and sanitized outcomes are written below `live-orders/YYYY-M
 
 Open the loopback dashboard, select **Replace token**, paste a fresh Dhan Web access token and choose **Verify and save**. The desk verifies the token with a read-only Dhan expiry-list request, saves it privately in the data folder, switches token scheduling to Manual, and reconnects active feeds. The existing credential stays selected if Dhan rejects the replacement or the replacement cannot be saved. Set `DHAN_CLIENT_ID` in `.env` during setup. The submitted token updates the private server cache. It does not edit `.env` or enter browser storage.
 
-For VPS administration, use an SSH local port forward to `127.0.0.1:8766` and open that exact address in the browser. Keep the replacement endpoint off monitoring tunnels. The container must have write access to the bind-mounted `desk-data` directory so the saved credential survives recreation. The worker still runs in the browser in this release.
+For VPS administration, use an SSH local port forward to `127.0.0.1:8766` and open that exact address in the browser. Keep the replacement endpoint off monitoring tunnels. The container must have write access to the bind-mounted `desk-data` directory so the saved credential survives recreation. Browser mode and unattended worker mode both support manual replacement.
+
+## Unattended Docker worker
+
+Compose runs one paper worker in the Node container. Direct Node launches still default to browser mode. Use a dedicated project directory and the Compose project name **nifty-paper-desk**.
+
+1. Check that loopback ports 8766 and 8767 are free. If either is already in use, set `PAPER_DESK_ADMIN_PORT` and `PAPER_DESK_MONITOR_PORT` to unused ports in the project-local `.env`. Keep the bindings on loopback.
+2. Configure the client ID, a fresh Dhan Web token and a private `PAPER_DESK_MONITOR_PASSWORD` of at least 16 characters. The monitor username is **desk**. The container runs as UID 1000 and needs read access to `.env` and write access to `desk-data`.
+3. Run `docker compose -p nifty-paper-desk up -d --build`. Forward the admin port over SSH. Open that exact loopback URL and select **Resume auto paper entries** when ready. The master and per-strategy switches persist. Pausing entries leaves position exit management active.
+4. Point your own ngrok agent only at the **monitor port**, using HTTPS and the same assigned domain. The password-protected monitor shows worker health, token expiry, account summaries, open positions, commentary and recent closed worker trades. Keep admin access and **Replace token** on the SSH tunnel.
+
+### Worker persistence and updates
+
+The worker schedules weekdays from 09:14 through 15:34 India time. Strategy entry and exit windows still apply. This schedule does not account for exchange holidays. The worker waits for usable market quotes before fills.
+
+The worker saves positions, cash history and switches in `desk-data/paper-worker-state.json` before publishing fills. The dated order archive remains separate. After a restart the worker restores its state and reconciles the archive. Existing browser positions are not imported into the worker account. Close browser-mode positions before switching and use the dated archives to view the old trades.
+
+Worker mode defaults to manual renewal unless the data folder already contains an automatic preference. The SSH admin token form validates and loads the token without restarting the container.
+
+Compose limits the desk to 0.75 CPU and 512 MB memory and rotates container logs. Raw tick capture pauses at 500 MiB without deleting files. Orders and paper execution continue. Download and verify older ticks before removing them, then restart this project to recalculate usage. Diagnostic and order files are retained separately.
+
+For app updates, run `git pull --ff-only origin main` then `docker compose -p nifty-paper-desk up -d --build` after market close. Check the worker heartbeat on the monitor. Keep deployment commands scoped to this Compose project.
 
 ## Docker Compose
 
@@ -235,10 +256,10 @@ Install and start Docker Desktop or Docker Engine with Compose. In a clone, crea
 
 ```powershell
 New-Item -ItemType Directory -Force desk-data
-docker compose up --build -d
+docker compose -p nifty-paper-desk up --build -d
 ```
 
-Open http://127.0.0.1:8766 in the same browser profile to keep using its journal. Compose publishes the port only on host loopback. The environment file is mounted read-only, and the image contains only app sources. Host `desk-data` stores diagnostics, tick files, paper and live order records, and the private token cache across container replacement. Run `docker compose logs -f` for process output. On Linux, ensure the bind-mounted directory is writable by the container's `node` user (UID 1000). The app's strategy engine still runs in the browser.
+Open the loopback admin dashboard through SSH when using Compose. Browser-mode journals stay tied to their existing profiles. Compose publishes the port only on host loopback. The environment file is mounted read-only, and the image contains only app sources. Host `desk-data` stores diagnostics, tick files, paper and live order records, and the private token cache across container replacement. Run `docker compose -p nifty-paper-desk logs -f` for process output. On Linux, ensure the bind-mounted directory is writable by the container's `node` user (UID 1000). Compose uses the unattended worker.
 
 
 ## Sidebar, timed commentary and research runs

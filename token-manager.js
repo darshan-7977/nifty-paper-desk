@@ -41,14 +41,14 @@ function totp(secret, now) {
   return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
 
-function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, clock = Date.now, request = globalThis.fetch }) {
+function tokenManager({ root, client, seed, pin, totpSecret, log, onRotate, manualDefault = false, clock = Date.now, request = globalThis.fetch }) {
   const key = base32(totpSecret);
   const generate = Boolean(key && /^\d{4,8}$/.test(pin || ''));
   const malformedSetup = Boolean(pin || totpSecret) && !generate;
   const mode = generate ? 'Automatic generation' : 'Automatic renewal';
   const file = path.join(root, '.dhan-token.json');
   const modeFile = path.join(root, '.dhan-auth-mode');
-  let automatic = true;
+  let automatic = !manualDefault;
   const signature = createHash('sha256').update(JSON.stringify([client, seed])).digest('hex');
   let token = seed, meta = claims(seed), lastUpdatedAt = meta.issued, lastAttemptAt, retryAt;
   let error, blocked = false, writePending = false, inFlight, interval, stopping = false;

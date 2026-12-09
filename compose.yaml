@@ -4,10 +4,22 @@ services:
     init: true
     restart: unless-stopped
     read_only: true
+    cpus: "0.75"
+    mem_limit: 512m
+    stop_grace_period: 20s
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
-      - "127.0.0.1:8766:8766"
+      - "127.0.0.1:${PAPER_DESK_ADMIN_PORT:-8766}:${PAPER_DESK_ADMIN_PORT:-8766}"
+      - "127.0.0.1:${PAPER_DESK_MONITOR_PORT:-8767}:${PAPER_DESK_MONITOR_PORT:-8767}"
     environment:
       PAPER_DESK_CONTAINER: "1"
+      PAPER_DESK_WORKER_ENABLED: "1"
+      PAPER_DESK_ADMIN_PORT: "${PAPER_DESK_ADMIN_PORT:-8766}"
+      PAPER_DESK_MONITOR_PORT: "${PAPER_DESK_MONITOR_PORT:-8767}"
       PAPER_DESK_DATA_DIR: /data
     volumes:
       - type: bind

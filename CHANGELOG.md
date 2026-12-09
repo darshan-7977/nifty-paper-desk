@@ -6,6 +6,12 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-10 · Unattended paper worker and read-only monitor
+
+- Moved the shared execution engine into a Node worker thread for Compose and kept browser mode for direct Node launches. Persisted balances, positions and switches. Worker mode rejects browser journal writes and disables live order routes.
+- Added a password-protected read-only monitor on a separate loopback port. Added configurable ports, resource limits, log rotation and a 500 MiB raw tick recording cap. Strategy rules, replay versions and order archive paths are preserved.
+- Exercised a browserless paper exit with mocked Dhan data, verified archive deduplication and settings recovery across restart, and checked monitor authentication and route isolation.
+
 ## 2026-12-09 · Manual token replacement
 
 - Added a loopback-only password form and replace endpoint for manually pasted Dhan Web tokens. The desk verifies the token against the expiry-list API, saves it to the private data folder and reconnects active feeds without restarting the process. Successful replacement selects manual scheduling.
