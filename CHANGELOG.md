@@ -6,6 +6,12 @@ Record every change to this project here. Use **Unreleased** while preparing a c
 
 No pending entries.
 
+## 2026-12-09 · Wider premium stops and larger paper risk budgets
+
+- Added Risk plan 3. Each ledger starts at ₹25,000 and can deploy up to ₹50,000 as profits accumulate. Planned risk is capped at ₹2,000 per trade and ₹3,000 per session, including existing open risk.
+- Widened initial stops using eight completed premium candles, spread padding and volatility. The stop is at least 6% below entry. Preserved realistic target caps and the thresholds recorded on existing positions. Risk plan 2 P&L carries forward and remains filterable.
+- Verified JavaScript syntax and ran fixtures for cash growth, wider stop acceptance, risk rejection and revision compatibility.
+
 ## 2026-12-09 · Independent paper accounts and managed EMA exits
 
 - Introduced Risk plan 2 with ₹25,000 per ledger, ₹1,500 daily risk budget, buffered premium stops and near-term targets. Added confirmed EMA failure exits, premium swing trailing and a cooldown after certain repeat losses.

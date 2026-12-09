@@ -1,13 +1,16 @@
 'use strict';
 
-const paperRevision = 'Risk plan 2';
-const paperCapital = 25000;
-const paperDailyLoss = 1500;
+const paperRevision = 'Risk plan 3';
+const paperStartingCash = 25000;
+const paperCapitalCeiling = 50000;
+const paperDailyLoss = 3000;
+const paperPerTradeLoss = 2000;
+const usesManagedPaperPlan = trade => trade.paperRevision === paperRevision || trade.paperRevision === 'Risk plan 2';
 const matchesPaperRevision = (trade, revision) => !revision || (trade.paperRevision || 'legacy') === revision;
 const tradeNet = trade => gross(trade, trade.exit) - fees(trade);
 
 function paperAccount(journal, positions, now) {
-  const revised = journal.filter(t => t.paperRevision === paperRevision);
+  const revised = journal.filter(usesManagedPaperPlan);
   const realized = revised.reduce((sum, trade) => sum + tradeNet(trade), 0);
   const today = sessionKey(now / 1000);
   const dailyNet = revised.filter(t => sessionKey(t.exitAt / 1000) === today)
@@ -15,7 +18,7 @@ function paperAccount(journal, positions, now) {
   const used = positions.reduce((sum, trade) => sum + trade.entry * lotQuantity(trade) + 20, 0);
   const reserved = positions.reduce((sum, trade) =>
     sum + Math.max(0, (trade.entry - (trade.plan?.stop ?? trade.stop)) * lotQuantity(trade) + fees(trade)), 0);
-  return { used, available: Math.max(0, Math.min(paperCapital, paperCapital + realized) - used),
+  return { used, available: Math.max(0, Math.min(paperCapitalCeiling, paperStartingCash + realized) - used),
     remainingRisk: Math.max(0, paperDailyLoss - Math.max(0, -dailyNet) - reserved), dailyNet };
 }
 
@@ -25,12 +28,13 @@ function paperEntryBlock(account, plan, quote, quantity) {
   return '';
 }
 
-function realisticPaperPlan(history, quote, now, quantity, candlesNeeded, momentum) {
+function realisticPaperPlan(history, quote, now, quantity, momentum) {
   const today = sessionKey(now / 1000);
   const bars = history.filter(b => sessionKey(b.t) === today).slice(-21);
-  const recent = bars.slice(-candlesNeeded);
+  const lookback = 8;
+  const recent = bars.slice(-lookback);
   const last = recent.at(-1), prior = recent.at(-2);
-  if (recent.length < candlesNeeded || now - last.t * 1000 > 125000 ||
+  if (recent.length < lookback || now - last.t * 1000 > 125000 ||
       recent.some((b, i) => i && b.t - recent[i - 1].t !== 60) ||
       last.c <= prior.c || last.c <= last.o || quote.price < last.c) {
     return { block: 'Waiting for recent contiguous premium candles and a bullish close' };
@@ -39,13 +43,14 @@ function realisticPaperPlan(history, quote, now, quantity, candlesNeeded, moment
     Math.abs(b.h - recent[i].c), Math.abs(b.l - recent[i].c)));
   const volatility = ranges.reduce((sum, points) => sum + points, 0) / ranges.length;
   const spread = quote.ask - quote.bid, entry = round(quote.ask);
-  const support = range(recent.slice(-5)).low;
-  const padding = Math.max(0.1, spread, volatility * 0.25);
-  const stop = Math.floor(Math.min(support - padding, entry - volatility * 1.1) * 20) / 20;
+  const support = range(recent).low;
+  const padding = Math.max(0.1, spread * 1.5, volatility * 0.5);
+  const minimumDistance = Math.max(1.75 * volatility, entry * 0.06);
+  const stop = Math.floor(Math.min(support - padding, entry - minimumDistance) * 20) / 20;
   const risk = entry - stop, rupeeRisk = round(risk * quantity + 40);
   if (!(stop > 0 && stop < quote.bid && risk > spread)) return { block: 'No usable buffered premium stop' };
-  if (rupeeRisk > (momentum ? 500 : 1000)) return { block: 'Buffered one-lot stop exceeds per-trade risk limit' };
-  const stopWhy = 'Below the five-bar premium low with a spread and volatility buffer';
+  if (rupeeRisk > paperPerTradeLoss) return { block: 'Buffered one-lot stop exceeds per-trade risk limit' };
+  const stopWhy = 'Below the eight-bar premium low with spread and volatility padding and a minimum distance';
   if (momentum) return { support, stop, risk, rupeeRisk, volatility, stopWhy };
   const ceiling = bars.reduce((high, b, i) =>
     i > 0 && i < bars.length - 1 && b.h > bars[i - 1].h && b.h >= bars[i + 1].h && b.h > entry

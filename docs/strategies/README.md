@@ -16,7 +16,7 @@ The examples use invented NIFTY prices and option quotes to illustrate the imple
 
 ## Current execution
 
-New fills use [Risk plan 2](../../README.md#current-paper-execution-revision). Examples of older plans in these guides explain earlier archived fills. The strategy signals still apply.
+New fills use [Risk plan 3](../../README.md#current-paper-execution-revision). Examples of older plans in these guides explain earlier archived fills. The strategy signals still apply.
 
 ## From signal to paper fill
 

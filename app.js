@@ -214,7 +214,7 @@ function onQuote(state, quote) {
     const positions = positionsFor(id);
     for (const p of positions) {
       if (p.id !== quote.id || !canExit(p, quote, now)) continue;
-      const revised = p.paperRevision === paperRevision;
+      const revised = usesManagedPaperPlan(p);
       if (v2 || (revised && !isMomentum)) {
         p.bestBid = Math.max(p.bestBid, quote.bid);
         p.worstBid = Math.min(p.worstBid, quote.bid);
@@ -252,7 +252,7 @@ function onQuote(state, quote) {
       setup, now, reversal: id === 'sweep' || id === 'sweep-v2' || id === 'oi-wall' });
     if (guard) { signal.status = label(leg) + ' · ' + guard; continue; }
     const candlesForLeg = state.histories.get(leg.id) || [];
-    const plan = realisticPaperPlan(candlesForLeg, quote, now, leg.paper_lot_size, v2 || isSeller || isMomentum ? 6 : 8, isMomentum);
+    const plan = realisticPaperPlan(candlesForLeg, quote, now, leg.paper_lot_size, isMomentum);
     if (plan.block) { signal.status = label(leg) + ' · ' + plan.block; continue; }
     if (isMomentum) {
       const buffer = Math.max(2, 0.1 * setup.atr);
@@ -686,7 +686,7 @@ function renderLedger(now) {
     (!dates.from || (calendar.format(trade.exitAt) >= dates.from && calendar.format(trade.exitAt) <= dates.through))).sort(newestExit);
   const account = paperAccount(ledger.journal, positions, now);
   const peak = capitalSummary(positions, displayJournal(active)).peak;
-  el('capital').textContent = money(account.available) + ' available of ' + money(paperCapital) +
+  el('capital').textContent = money(account.available) + ' available · ' + money(paperStartingCash) + ' starting cash · ' + money(paperCapitalCeiling) + ' ceiling' +
     ' · ' + money(account.used) + ' in open trades · ' + money(account.remainingRisk) + ' available daily risk' +
     ' · Historical peak cash ' + money(peak);
   const realized = trades.reduce((sum, trade) => sum + tradeNet(trade), 0);
